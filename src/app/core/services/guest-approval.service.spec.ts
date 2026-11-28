@@ -29,7 +29,7 @@ describe('Approval and account-only links', () => {
       pendingApproval: true,
     });
     expect(gateway.batchOps.set.mock.calls[0][1]).toEqual(
-      expect.objectContaining({ uid: 'u1', name: 'Carlos Silva', approved: false }),
+      expect.objectContaining({ uid: 'u1', approved: false }),
     );
 
     gateway.batchOps.set.mockClear();

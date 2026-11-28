@@ -1,5 +1,4 @@
 @use 'gift-item' as gift;
-@use '@angular/material' as mat;
 
 :host {
   display: block;
@@ -76,12 +75,6 @@
 .gift-field__new {
   flex: 1;
   min-inline-size: 0;
-}
-
-// Compact fields here (the new idea and the one being edited): a short list, not a form.
-:host ::ng-deep .gift-field__new,
-:host ::ng-deep .gift-field__edit {
-  @include mat.form-field-density(-3);
 }
 
 // Centered on the compact field's outline (the space below it is for hints).

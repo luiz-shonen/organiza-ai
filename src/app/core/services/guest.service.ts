@@ -209,10 +209,9 @@ export class GuestService {
         this.guestDocPath(eventId, primaryGuest.uid),
         {
           uid: primaryGuest.uid,
-          // Name and phone still kept here until the cleanup (plan item 6), for older app
-          // versions. The screens read the profile, and the phone from `contacts/{uid}`.
-          name: primaryGuest.name,
-          phone: primaryGuest.phone ?? '',
+          // No name or phone: the account is named by its profile (`publicProfiles/{uid}`) and
+          // its phone lives in `contacts/{uid}`, shared with the organizers on confirming. The
+          // guest list is public; a phone here would be too.
           isConfirmed: true,
           confirmedAt: now,
           companionsCount,

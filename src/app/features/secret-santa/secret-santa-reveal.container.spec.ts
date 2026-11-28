@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SecretSantaRevealContainer } from './secret-santa-reveal.container';
 import {
+  EventService,
   AuthService,
   ConfettiService,
   InboxService,
@@ -18,6 +19,7 @@ describe('SecretSantaRevealContainer', () => {
   const renewLink = vi.fn();
   const markRead = vi.fn();
   const publicName = vi.fn();
+  const getEventById = vi.fn(() => Promise.resolve<{ id: string; createdBy: string } | null>(null));
   const currentUser = vi.fn();
   const confetti = { fireCelebration: vi.fn() };
   const el = () => fixture.nativeElement as HTMLElement;
@@ -68,6 +70,7 @@ describe('SecretSantaRevealContainer', () => {
         { provide: AuthService, useValue: { currentUser, loading: () => false } },
         { provide: InboxService, useValue: { markRead } },
         { provide: UserService, useValue: { publicName } },
+        { provide: EventService, useValue: { getEventById } },
       ],
     }).compileComponents();
   });
@@ -244,6 +247,15 @@ describe('SecretSantaRevealContainer', () => {
     });
     await open('tok-1');
     expect(byTestId('secret-santa-expired')?.textContent).toContain('peça um novo link');
+    expect(byTestId('secret-santa-renew-btn')).toBeNull();
+  });
+
+  it('never offers the organizer a new link here (they cannot read who drew whom): the eye on their row', async () => {
+    currentUser.mockReturnValue({ uid: 'jessica-uid', isAnonymous: false });
+    getEventById.mockResolvedValueOnce({ id: 'evt-1', createdBy: 'jessica-uid' });
+    getReveal.mockResolvedValue({ ...reveal, openedAt: '2026-11-16T23:49:00.000Z' });
+    await open('tok-1');
+    expect(byTestId('secret-santa-expired')?.textContent).toContain('Você organiza este evento');
     expect(byTestId('secret-santa-renew-btn')).toBeNull();
   });
 

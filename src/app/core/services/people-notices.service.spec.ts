@@ -105,6 +105,37 @@ describe('PeopleNoticesService', () => {
     expect(inbox.send.mock.calls.map(([uid]) => uid)).toEqual(['jessica', 'ana']);
   });
 
+  it('tells who organizes that someone invited to help said no', async () => {
+    me.set({ uid: 'carla', displayName: 'Carla' });
+    await service.collaborationDeclined('e1', 'Carla');
+    expect(inbox.send).toHaveBeenCalledWith(
+      'jessica',
+      expect.objectContaining({
+        id: 'collaboration_e1_carla',
+        kind: 'collaboration',
+        title: 'Carla recusou o convite para colaborar',
+        actorUid: 'carla',
+      }),
+    );
+    expect(push.notify).toHaveBeenCalledWith('users/jessica/notifications/collaboration_e1_carla');
+  });
+
+  it('tells a collaborator the owner took them out, in the bell and on the phone', async () => {
+    me.set({ uid: 'jessica', displayName: 'Jéssica' });
+    await service.collaboratorRemoved({ id: 'e1', title: 'Natal 2026' }, 'bia');
+    expect(inbox.send).toHaveBeenCalledWith(
+      'bia',
+      expect.objectContaining({
+        id: 'collaborator-removed_e1',
+        kind: 'collaborator-removed',
+        title: 'Você saiu da organização',
+        actionUrl: '/evento/e1',
+        actorUid: 'jessica',
+      }),
+    );
+    expect(push.notify).toHaveBeenCalledWith('users/bia/notifications/collaborator-removed_e1');
+  });
+
   it('tells the guest their presence was let in', async () => {
     me.set({ uid: 'jessica', displayName: 'Jéssica' });
     await service.approved({ id: 'e1', title: 'Natal 2026' }, 'ana');

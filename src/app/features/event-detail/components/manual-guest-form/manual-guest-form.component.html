@@ -43,6 +43,7 @@
     [selected]="selectedCompanions()"
     (toggleCompanion)="onToggleCompanion($event)"
     (add)="onAddCompanion($event)"
+    (rename)="onRenameCompanion($event)"
   />
 
   @if (santa(); as santa) {

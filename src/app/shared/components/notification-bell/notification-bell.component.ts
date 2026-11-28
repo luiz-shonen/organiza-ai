@@ -31,7 +31,7 @@ interface BellItem extends OrgNotificationItem {
   readonly url: string;
   /** An inbox notification is marked read when opened; an invite stays until answered. */
   readonly inboxId: string | null;
-  /** The invite itself: opening it marks it seen. */
+  /** The invite itself, answered on the event's page. */
   readonly invite: EventInvitation | null;
 }
 
@@ -149,7 +149,8 @@ export class NotificationBellComponent {
           url: `/evento/${invite.eventId}`,
           inboxId: null,
           invite,
-          unread: !this.invites.isSeen(invite),
+          // Waiting for an answer: it counts on the bell until accepted or declined.
+          unread: true,
           pinned: true,
         };
       }),
@@ -227,14 +228,15 @@ export class NotificationBellComponent {
     if (!bellItem) return;
     const uid = this.uid();
     if (bellItem.inboxId && uid) this.inbox.markRead(uid, bellItem.inboxId).catch(() => undefined);
-    if (bellItem.invite) this.invites.markSeen(bellItem.invite);
     void this.router.navigateByUrl(bellItem.url);
   }
 }
 
 /** A notice about something a person did (answered, joined, left, let in): their face shows. */
 function fromPerson(notification: AppNotification): boolean {
-  return ['presence', 'collaboration', 'approval'].includes(notification.kind);
+  return ['presence', 'collaboration', 'approval', 'collaborator-removed'].includes(
+    notification.kind,
+  );
 }
 
 function iconOf(notification: AppNotification): OrgIconName {
@@ -243,6 +245,7 @@ function iconOf(notification: AppNotification): OrgIconName {
       return 'redeem';
     case 'collaborator':
     case 'collaboration':
+    case 'collaborator-removed':
       return 'handshake';
     case 'presence':
     case 'approval':

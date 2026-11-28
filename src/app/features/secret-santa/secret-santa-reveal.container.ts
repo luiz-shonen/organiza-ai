@@ -13,6 +13,7 @@ import { Router } from '@angular/router';
 import {
   AuthService,
   ConfettiService,
+  EventService,
   InboxService,
   SecretSantaService,
   UserService,
@@ -88,6 +89,12 @@ export class SecretSantaRevealContainer {
   private readonly inbox = inject(InboxService);
   private readonly users = inject(UserService);
   private readonly feedback = inject(FeedbackService);
+  private readonly events = inject(EventService);
+  /**
+   * Who opens a spent link is the event's organizer: they never read who drew whom, so they
+   * cannot renew it here; their own link is the eye on their row of the amigo oculto list.
+   */
+  protected readonly viewerOrganizes = signal(false);
 
   protected readonly loading = signal(true);
   protected readonly reveal = signal<SecretSantaReveal | null>(null);
@@ -178,6 +185,10 @@ export class SecretSantaRevealContainer {
       return;
     }
     if (reveal.openedAt) {
+      if (uid) {
+        const event = await this.events.getEventById(reveal.eventId).catch(() => null);
+        this.viewerOrganizes.set(event?.createdBy === uid);
+      }
       this.expired.set(true);
       return;
     }
@@ -221,7 +232,9 @@ export class SecretSantaRevealContainer {
   }
 
   /** A spent link of someone without an account: "Gerar novo link" makes one, same person. */
-  protected readonly canRenew = computed(() => this.expired() && !this.reveal()?.giverUid);
+  protected readonly canRenew = computed(
+    () => this.expired() && !this.reveal()?.giverUid && !this.viewerOrganizes(),
+  );
   protected readonly renewing = signal(false);
 
   protected async renew(): Promise<void> {

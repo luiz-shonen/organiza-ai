@@ -363,7 +363,7 @@ describe('EventDetailContainer', () => {
       currentUserSignal.set({ uid: 'owner-1', displayName: 'Ana', isAnonymous: false });
     });
 
-    it('shows the owner the same "Ver quem eu tirei" card a guest gets', () => {
+    it('shows no "Sorteio feito" card on the page: the link lives in the amigo oculto card', () => {
       const notice: AppNotification = {
         id: 'secret-santa_evt-123',
         kind: 'secret-santa',
@@ -380,10 +380,8 @@ describe('EventDetailContainer', () => {
       fixture.detectChanges();
 
       expect(
-        (fixture.nativeElement as HTMLElement).querySelector(
-          '[data-testid="event-secret-santa-notice"]',
-        ),
-      ).toBeTruthy();
+        (fixture.nativeElement as HTMLElement).querySelector('app-notification-card'),
+      ).toBeNull();
     });
 
     it('keeps the list in sight, read-only, in the one amigo oculto card once it is locked', () => {
@@ -432,7 +430,6 @@ describe('EventDetailContainer', () => {
 
       expect(component['secretSantaAccounts']()['random-id']).toBe('owner-1');
       expect(component['secretSantaLinks']().find((l) => l.self)?.participantId).toBe('random-id');
-      expect(component['secretSantaNoticeShown']()?.actionUrl).toBe('/amigo-oculto/tok-own');
     });
 
     it('sends a link of an account by WhatsApp saying it opens in the account', () => {
@@ -539,6 +536,29 @@ describe('EventDetailContainer', () => {
       const ze = { name: 'Tio Zé', phone: '', giftOptions: [] };
       expect(await component['saveNewSecretSantaParticipant'](ze)).toBe(true);
       expect(santa.addParticipant).toHaveBeenCalledWith('evt-123', ze);
+    });
+
+    it('acts on the participant named by id, whatever order the list shows', async () => {
+      // Saved order: Zeca first. Shown order (by name): Ana first.
+      component['allSecretSantaParticipants'].set([
+        { id: 'zeca', name: 'Zeca', phone: '', giftOptions: ['Meia'] },
+        { id: 'ana', name: 'Ana', phone: '', giftOptions: ['Livro'] },
+      ]);
+      vi.spyOn(santa, 'removeParticipant').mockResolvedValue(undefined);
+      vi.spyOn(santa, 'updateGiftOptions').mockResolvedValue(undefined);
+
+      await component['removeSecretSantaParticipant']('ana');
+      expect(mockDialogs.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Ana sai do amigo oculto deste evento.' }),
+      );
+      expect(santa.removeParticipant).toHaveBeenCalledWith('evt-123', 'ana');
+
+      await component['onAddSecretSantaGift']({ participant: 'zeca', text: 'Boné' });
+      expect(santa.updateGiftOptions).toHaveBeenCalledWith(
+        'evt-123',
+        expect.objectContaining({ id: 'zeca' }),
+        ['Meia', 'Boné'],
+      );
     });
 
     it('adds a new person, even one sharing a phone with someone in the draw', async () => {
@@ -843,7 +863,7 @@ describe('EventDetailContainer', () => {
         who: 'Marta',
       });
 
-      expect(mockClaimService.saveClaims).toHaveBeenCalledWith('evt-123', 'usr-1', 'Lucas Dev', [
+      expect(mockClaimService.saveClaims).toHaveBeenCalledWith('evt-123', 'usr-1', [
         { itemId: 'item-1', memberId: 'f1', who: 'Marta', quantity: 2, bought: false },
       ]);
       expect(mockConfettiService.fireSuccessConfetti).toHaveBeenCalled();
@@ -872,7 +892,7 @@ describe('EventDetailContainer', () => {
         bought: false,
       });
 
-      expect(mockClaimService.saveClaims).toHaveBeenCalledWith('evt-123', 'usr-1', 'Lucas Dev', []);
+      expect(mockClaimService.saveClaims).toHaveBeenCalledWith('evt-123', 'usr-1', []);
       expect(mockFeedback.success).toHaveBeenCalledWith('Item liberado.');
     });
 

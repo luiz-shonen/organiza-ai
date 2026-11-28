@@ -38,13 +38,18 @@ export interface RsvpDrawerResult {
 export interface CollaboratorDrawerRequestData {
   /** Each collaborator, live: their account id (to remove them) and their e-mail to show. */
   collaborators: Signal<readonly { id: string; label: string }[]>;
-  /** E-mails invited who have not signed in yet, live. */
-  pendingInvites: Signal<readonly string[]>;
+  /** Invites not answered yet, live: the invite's id (to withdraw it) and who it is for. */
+  pendingInvites: Signal<readonly { id: string; label: string }[]>;
+  /**
+   * Who may be invited, picked by name: the guests who confirmed with an account, apart from
+   * the owner, the collaborators and those already invited. Live.
+   */
+  candidates: Signal<readonly { uid: string; name: string }[]>;
 }
 
 export type CollaboratorDrawerResult =
-  | { action: 'invite'; email: string }
-  | { action: 'cancelInvite'; email: string }
+  | { action: 'invite'; uid: string; name: string }
+  | { action: 'cancelInvite'; invitationId: string; label: string }
   | { action: 'remove'; collaboratorId: string };
 
 interface DrawerRequestBase {

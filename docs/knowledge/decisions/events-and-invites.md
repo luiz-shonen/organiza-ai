@@ -224,8 +224,27 @@ How the app behaves for organizers and guests. Data and permissions are in
 - Creating an event opens its page (not the editor). Sharing the invite (link, QR code, WhatsApp)
   is on the event page, for organizers, right under the invitation; the editor only edits.
 - The amigo oculto is one card: its settings, the participants and "Adicionar alguém à mão", then
-  the draw. After the draw only the links and three short tips stay, and on a wide screen the card
-  moves from beside the share panel to under "Confirmados", where the links have room.
+  the draw. After the draw the card keeps the summary, three short tips and "Sortear de novo", and
+  on a wide screen moves from beside the share panel to under "Confirmados".
+- **After the draw, one list.** Each person once: under the name, whether they opened their link
+  ("Ainda não abriu" / "Abriu em…", "avisado(a) no app", "sem telefone"); in "Mais opções" (⋮)
+  "Copiar link" and "Enviar no WhatsApp", plus "Novo link" only for someone added by hand (their
+  link opens once; an account opens its own as often as it likes) and only for the owner. The
+  organizer's own row has just the eye that opens their link, a link of their account (one from
+  an older draw made without it is turned into one when opened); no second "Ver quem eu tirei"
+  card on the page for them, and the secret-link page never offers them "Gerar novo link" (the
+  organizer cannot read who drew whom).
+- **The draw locks the list.** No adding, removing or editing entries, gift ideas included (a
+  deliberate choice: ideas stay as they were at the draw). In the editor, how many ideas and the
+  draw day stay as drawn (`firestore.rules`, `keepsDrawnSettings`); "Vai ter amigo oculto?" and
+  "Incluir opções de presente" still turn off and on, deleting nothing.
+- After the draw: "Sortear de novo" in amber and "Cancelar amigo oculto" in red, which asks
+  first, undoes the draw (every link stops working) and marks it cancelled
+  (`secretSanta.cancelledAt`): a status, nothing deleted, the list frozen (`isBeforeDraw`). The
+  card then shows only that and "Reabrir amigo oculto", which opens it again as before the draw and goes to the editor's amigo oculto step to set it up anew,
+  with the event's settings as they are (gift ideas or not). Drawing again, cancelling and
+  reopening each tell the participants with an account (bell and phone), replacing the previous
+  amigo oculto notice.
 - On a phone the bottom navigation (Início, Meus eventos, Perfil) shows on the event page too
   (`showsBottomNav`), so the page never ends in an empty strip.
 - The event card's date line ("Quarta-feira, 30 de setembro · 19:30") and "Adicionar ao

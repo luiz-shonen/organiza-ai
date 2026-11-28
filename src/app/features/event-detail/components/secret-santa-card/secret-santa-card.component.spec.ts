@@ -53,23 +53,19 @@ describe('SecretSantaCardComponent', () => {
     expect(el().querySelector('[data-testid="secret-santa-too-few"]')).toBeNull();
   });
 
-  it('after the draw, lists each link to send by WhatsApp, never who drew whom', () => {
-    const sent: SecretSantaShareLink[] = [];
-    fixture.componentInstance.send.subscribe((link) => sent.push(link));
+  it('after the draw, counts who opened and offers to draw again; the links live in the list', () => {
     fixture.componentRef.setInput('isOwner', true);
     fixture.componentRef.setInput('drawnAt', '2026-11-16T20:00:00.000Z');
     fixture.componentRef.setInput('links', links);
     fixture.detectChanges();
-
-    const list = el().querySelector('[data-testid="secret-santa-links"]')!;
-    expect(list.querySelectorAll('li')).toHaveLength(3);
-    expect(list.textContent).toContain('(11) 98888-1111');
-    expect(list.textContent).toContain('Sem telefone');
-    (
-      list.querySelector('org-button[label="Enviar no WhatsApp"] button') as HTMLButtonElement
-    ).click();
-    expect(sent[0].name).toBe('Ana');
+    expect(el().textContent).toContain('1 de 3 já abriram');
+    // One list on the page: the people (with their link) are the projected list, not repeated here.
+    expect(el().querySelector('[data-testid="secret-santa-links"]')).toBeNull();
     expect(button('secret-santa-redraw-btn')).not.toBeNull();
+    let cancels = 0;
+    fixture.componentInstance.cancelDraw.subscribe(() => cancels++);
+    button('secret-santa-cancel-btn')!.click();
+    expect(cancels).toBe(1);
   });
 
   it('keeps the draw button off until the draw day chosen for the event', () => {
@@ -112,26 +108,6 @@ describe('SecretSantaCardComponent', () => {
     fixture.componentRef.setInput('outdated', true);
     fixture.detectChanges();
     expect(el().textContent).toContain('mudou depois do sorteio');
-  });
-
-  it('shows who already opened their link, and offers a new link for each person', () => {
-    const resent: SecretSantaShareLink[] = [];
-    fixture.componentInstance.resend.subscribe((link) => resent.push(link));
-    fixture.componentRef.setInput('isOwner', true);
-    fixture.componentRef.setInput('drawnAt', '2026-11-16T20:00:00.000Z');
-    fixture.componentRef.setInput('links', links);
-    fixture.detectChanges();
-
-    expect(el().textContent).toContain('1 de 3 já abriram');
-    const statuses = [...el().querySelectorAll('[data-testid="secret-santa-link-status"]')].map(
-      (s) => s.textContent?.trim(),
-    );
-    expect(statuses[0]).toBe('Ainda não abriu');
-    expect(statuses[1]).toMatch(/^Abriu em \d{2}\/\d{2}, às /);
-
-    const bruno = el().querySelectorAll('[data-testid="secret-santa-links"] li')[1];
-    (bruno.querySelector('org-button[label="Novo link"] button') as HTMLButtonElement).click();
-    expect(resent[0].name).toBe('Bruno');
   });
 
   it('counts who joined from the invite', () => {
@@ -186,20 +162,40 @@ describe('SecretSantaCardComponent', () => {
     expect(el().textContent).toContain('Fechado: ninguém novo entra pelo convite');
   });
 
-  it("gives the organizer's own link only 'Abrir link' and 'Novo link'", () => {
-    const opened: SecretSantaShareLink[] = [];
-    fixture.componentInstance.openOwn.subscribe((link) => opened.push(link));
+  it('cancelled: only the status and "Reabrir amigo oculto", nothing to draw or send', () => {
+    let reopened = 0;
+    fixture.componentInstance.reopen.subscribe(() => reopened++);
     fixture.componentRef.setInput('isOwner', true);
-    fixture.componentRef.setInput('drawnAt', '2026-11-16T20:00:00.000Z');
-    fixture.componentRef.setInput('links', [{ ...links[0], self: true }]);
+    fixture.componentRef.setInput('cancelledAt', '2026-11-28T10:00:00.000Z');
     fixture.detectChanges();
+    expect(el().querySelector('[data-testid="secret-santa-cancelled"]')?.textContent).toContain(
+      'ideias de presente estão guardados',
+    );
+    expect(button('secret-santa-draw-btn')).toBeNull();
+    expect(button('secret-santa-cancel-btn')).toBeNull();
+    expect(button('secret-santa-redraw-btn')).toBeNull();
+    expect(el().querySelector('[data-testid="secret-santa-self-join"]')).toBeNull();
+    button('secret-santa-reopen-btn')!.click();
+    expect(reopened).toBe(1);
+  });
 
-    const item = el().querySelector('[data-testid="secret-santa-links"] li')!;
-    expect(item.textContent).toContain('Novo link');
-    expect(item.textContent).not.toContain('WhatsApp');
-    expect(item.textContent).not.toContain('Copiar');
-    button('secret-santa-open-own-btn')!.click();
-    expect(opened).toEqual([{ ...links[0], self: true }]);
+  it('before the draw, offers "Cancelar amigo oculto" beside the sign-ups; the draw day closes them', () => {
+    let cancels = 0;
+    fixture.componentInstance.cancelDraw.subscribe(() => cancels++);
+    fixture.componentRef.setInput('isOwner', true);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="secret-santa-self-join"]')).not.toBeNull();
+    button('secret-santa-cancel-btn')!.click();
+    expect(cancels).toBe(1);
+
+    // The draw day came: no switch, and it says why.
+    fixture.componentRef.setInput('drawDate', '2020-01-01');
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="secret-santa-self-join"]')).toBeNull();
+    expect(
+      el().querySelector('[data-testid="secret-santa-self-join-text"]')?.textContent,
+    ).toContain('chegou o dia do sorteio');
+    expect(button('secret-santa-cancel-btn')).not.toBeNull();
   });
 
   it('only shows where things stand while the event is cancelled', () => {

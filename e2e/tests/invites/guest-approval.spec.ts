@@ -87,7 +87,8 @@ test.describe('Aprovar quem confirma pelo link', () => {
     await approval.screenshot({ path: 'e2e/screenshots/approval-toggle.png' });
 
     await eventEditorPage.saveEvent();
-    await expect(page).toHaveURL(/\/meus-eventos$/);
+    // Saved: back to the event, where the change shows.
+    await expect(page).toHaveURL(/\/evento\/[^/?]+$/);
     const saved = (await readStore(page))['events'].find((e) => e.id === EVENT_ID);
     expect(saved?.['requireApproval']).toBe(true);
   });

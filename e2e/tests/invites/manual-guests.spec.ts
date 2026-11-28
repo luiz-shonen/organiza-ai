@@ -110,7 +110,9 @@ test.describe('Adicionar alguém à mão em Confirmados', () => {
 
     // Edit: Seu Zé and Lia no longer go.
     await card.getByTestId('guest-list-fold-all').click();
-    await cida.getByTestId('guest-manual-edit-btn').click();
+    // Editar and Remover da lista sit in "Mais opções" (⋮) at the end of the row.
+    await cida.getByTestId('guest-manual-menu-btn').click();
+    await page.getByTestId('guest-manual-edit-btn').click();
     await expect(sheet.getByTestId('manual-guest-name-input')).toHaveValue('Vó Cida');
     await sheet.getByText('Levar acompanhantes?').click();
     await sheet.getByRole('checkbox', { name: 'Seu Zé' }).uncheck();
@@ -122,7 +124,8 @@ test.describe('Adicionar alguém à mão em Confirmados', () => {
     expect((await readGuests(page)).some((g) => g['name'] === 'Lia')).toBe(false);
 
     // Remove, after confirming.
-    await cida.getByTestId('guest-manual-remove-btn').click();
+    await cida.getByTestId('guest-manual-menu-btn').click();
+    await page.getByTestId('guest-manual-remove-btn').click();
     const dialog = page.getByTestId('org-confirm-dialog');
     await expect(dialog).toContainText('Remover Vó Cida?');
     await dialog.getByRole('button', { name: 'Remover' }).click();
@@ -244,6 +247,6 @@ test.describe('Adicionar alguém à mão em Confirmados', () => {
     await expect(card.getByTestId('card-header-count')).toHaveText('3');
     await expect(card.getByTestId('guest-manual-add-btn')).toHaveCount(0);
     await expect(card.getByTestId('guest-manual-tag')).toHaveCount(0);
-    await expect(card.getByTestId('guest-manual-edit-btn')).toHaveCount(0);
+    await expect(card.getByTestId('guest-manual-menu-btn')).toHaveCount(0);
   });
 });

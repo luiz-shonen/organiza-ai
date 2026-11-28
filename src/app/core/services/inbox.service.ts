@@ -50,6 +50,11 @@ export class InboxService {
     return !!doc;
   }
 
+  /** Takes a notice out of the member's own inbox (one that no longer holds). */
+  async remove(uid: string, id: string): Promise<void> {
+    await this.gateway.deleteDoc(`${this.path(uid)}/${id}`);
+  }
+
   async markRead(uid: string, id: string): Promise<void> {
     await this.gateway.updateDoc(`${this.path(uid)}/${id}`, { readAt: new Date().toISOString() });
   }

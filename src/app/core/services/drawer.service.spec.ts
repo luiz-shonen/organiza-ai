@@ -48,13 +48,13 @@ describe('DrawerService', () => {
     const onAction = vi.fn();
     service.open({
       kind: 'collaborator',
-      data: { collaborators: signal([]), pendingInvites: signal([]) },
+      data: { collaborators: signal([]), pendingInvites: signal([]), candidates: signal([]) },
       onAction,
     });
 
-    service.dispatchCollaboratorAction({ action: 'invite', email: 'ana@exemplo.com' });
+    service.dispatchCollaboratorAction({ action: 'invite', uid: 'ana-uid', name: 'Ana' });
 
-    expect(onAction).toHaveBeenCalledWith({ action: 'invite', email: 'ana@exemplo.com' });
+    expect(onAction).toHaveBeenCalledWith({ action: 'invite', uid: 'ana-uid', name: 'Ana' });
     expect(service.drawerType()).toBe('collaborator');
   });
 

@@ -23,7 +23,7 @@ async function sha256(text: string): Promise<string> {
 
 /** `users/{uid}/notifications/{id}`: a notice someone wrote in another person's bell. */
 const NOTICE_PATH = /^users\/([A-Za-z0-9_-]{1,128})\/notifications\/([A-Za-z0-9_.-]{1,300})$/;
-/** `events/{eventId}/invitations/{email}`: an invite to help organise an event. */
+/** `events/{eventId}/invitations/{email or uid}`: an invite to help organise an event. */
 const INVITE_PATH = /^events\/([A-Za-z0-9_-]{1,128})\/invitations\/([^/\s]{3,254})$/;
 
 function allowedOrigins(env: Env): string[] {
@@ -87,10 +87,27 @@ async function noticeFor(
     // Only the event's organizers read its invitations.
     const doc = await readDocAs(path, idToken, env.FIREBASE_PROJECT_ID, fetcher);
     if (!doc) return null;
-    const uid = await uidByEmail(env.DEVICES, decodeURIComponent(email));
+    // An invite by account (a guest picked by name) is kept under the invited uid.
+    const key = decodeURIComponent(email);
+    const uid = key.includes('@')
+      ? await uidByEmail(env.DEVICES, key)
+      : text(doc['invitedUid'], 128);
     if (!uid) return null;
-    const by = text(doc['invitedByName'], 120);
-    const title = text(doc['eventTitle'], 200) || 'um evento';
+    // The event's title and who invites, read now by reference (the invite keeps only ids);
+    // what an older invite stored is the fallback.
+    const [event, inviter] = await Promise.all([
+      readDocAs(`events/${eventId}`, idToken, env.FIREBASE_PROJECT_ID, fetcher),
+      text(doc['invitedBy'], 128) && !text(doc['invitedBy'], 128).includes('@')
+        ? readDocAs(
+            `publicProfiles/${text(doc['invitedBy'], 128)}`,
+            idToken,
+            env.FIREBASE_PROJECT_ID,
+            fetcher,
+          )
+        : null,
+    ]);
+    const by = text(inviter?.['name'], 120) || text(doc['invitedByName'], 120);
+    const title = text(event?.['title'], 200) || text(doc['eventTitle'], 200) || 'um evento';
     return {
       uid,
       notice: {

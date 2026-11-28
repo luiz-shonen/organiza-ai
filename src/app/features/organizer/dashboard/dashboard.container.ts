@@ -307,8 +307,12 @@ export class DashboardContainer {
             firstValueFrom(this.claimService.listClaims(event.id)),
           ]);
           const progress = buildItemProgress(items, claims);
-          // Pets go too, but are not counted as people.
-          const people = countGuests(guests).people;
+          // Pets go too, but are not counted as people. The organizer goes too: counted once,
+          // whether or not they also answered their own invite.
+          const ownerAnswered = guests.some(
+            (guest) => !!guest.uid && guest.uid === event.createdBy,
+          );
+          const people = countGuests(guests).people + (ownerAnswered ? 0 : 1);
           const stats: EventStats = {
             guests: people,
             items: progress.length,

@@ -2,6 +2,11 @@
   display: block;
 }
 
+// A name fixed in place: the same compact field as an amigo oculto gift idea.
+.companion-selector__editing {
+  list-style: none;
+}
+
 .companion-selector__list {
   display: flex;
   flex-direction: column;
@@ -9,6 +14,13 @@
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.companion-selector__row {
+  align-items: center;
+  display: flex;
+  gap: var(--org-space-xs);
+  justify-content: space-between;
 }
 
 .companion-selector__name {

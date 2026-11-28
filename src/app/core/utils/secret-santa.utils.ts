@@ -223,6 +223,7 @@ interface SecretSantaWindow {
   selfJoin?: boolean;
   drawDate?: string;
   drawnAt?: string;
+  cancelledAt?: string;
 }
 
 /** The draw day starts at midnight in Brasília (UTC−3): sign-ups close then. */
@@ -236,7 +237,7 @@ export function isSecretSantaOpen(
   settings: SecretSantaWindow | null | undefined,
   now: Date = new Date(),
 ): boolean {
-  if (!settings?.enabled || settings.drawnAt) return false;
+  if (!settings?.enabled || settings.drawnAt || settings.cancelledAt) return false;
   const deadline = secretSantaDrawDeadline(settings.drawDate);
   return !deadline || now < deadline;
 }
@@ -360,11 +361,24 @@ const OWN_LINK_OPENS = 'O link abre só na sua conta, quantas vezes você quiser
  * The text of the in-app notice of a draw (or of a new link) for someone with an account: their
  * link opens only in their account, as often as they like.
  */
-export function secretSantaNoticeBody(eventTitle: string, isNewLink: boolean): string {
+export function secretSantaNoticeBody(
+  eventTitle: string,
+  kind: boolean | 'draw' | 'redraw' | 'new-link' | 'cancelled' | 'reopened',
+): string {
   const title = eventTitle.trim() || 'o evento';
-  return isNewLink
-    ? `Quem organiza ${title} enviou um novo link para você ver quem tirou no amigo oculto. ${OWN_LINK_OPENS}`
-    : `O sorteio do amigo oculto de ${title} foi feito. Confira quem você tirou. ${OWN_LINK_OPENS}`;
+  const notice = kind === true ? 'new-link' : kind === false ? 'draw' : kind;
+  switch (notice) {
+    case 'new-link':
+      return `Quem organiza ${title} enviou um novo link para você ver quem tirou no amigo oculto. ${OWN_LINK_OPENS}`;
+    case 'redraw':
+      return `O amigo oculto de ${title} foi sorteado de novo: quem você tirou pode ter mudado e o link anterior não vale mais. Confira. ${OWN_LINK_OPENS}`;
+    case 'cancelled':
+      return `Quem organiza ${title} cancelou o amigo oculto. O sorteio foi desfeito e o seu link não vale mais.`;
+    case 'reopened':
+      return `Quem organiza ${title} reabriu o amigo oculto. Você continua participando, com o que já tinha preenchido; o sorteio será feito de novo.`;
+    default:
+      return `O sorteio do amigo oculto de ${title} foi feito. Confira quem você tirou. ${OWN_LINK_OPENS}`;
+  }
 }
 
 /**

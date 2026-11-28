@@ -57,8 +57,11 @@ export class UserService {
     try {
       const existing = await this.gateway.getDoc<Record<string, unknown>>(this.userPath(uid));
       const now = new Date().toISOString();
+      // The phone is not kept here: it lives once, in `contacts/{uid}` (below), where the
+      // organizers of events the person confirmed may read it.
+      const { phone: _phone, ...profileData } = data;
       const updateData: Record<string, unknown> = {
-        ...data,
+        ...profileData,
         updatedAt: now,
       };
       if (data.displayName !== undefined) {
@@ -79,12 +82,7 @@ export class UserService {
         });
       }
       if (data.phone !== undefined) {
-        // The phone others may read (organizers of events the person confirmed) lives apart.
-        // After the profile and never failing it: where the rules do not know `contacts` yet
-        // (a preview, or before the rules deploy) the profile still saves; the phone stays on it.
-        await this.contacts.savePhone(uid, data.phone ?? '').catch((err: unknown) => {
-          console.warn('Telefone não salvo em contacts', err);
-        });
+        await this.contacts.savePhone(uid, data.phone ?? '');
       }
     } catch (err) {
       console.error('Error updating profile:', err);

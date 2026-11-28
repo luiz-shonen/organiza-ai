@@ -4,16 +4,20 @@ import type {
   CollaboratorDrawerResult,
 } from '../../../../../core/models';
 import {
+  OrgAutocompleteFieldComponent,
   OrgButtonComponent,
   OrgIconButtonComponent,
-  OrgTextFieldComponent,
+  type OrgSelectOption,
 } from '../../../../../shared/ui';
-import { Email } from '../../../../../core/value-objects';
 
+/**
+ * "Convidar colaboradores": the owner picks, by name, one of the guests who confirmed with an
+ * account; the invite reaches that person's bell. Below, who collaborates and who was invited.
+ */
 @Component({
   selector: 'app-collaborator-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [OrgButtonComponent, OrgIconButtonComponent, OrgTextFieldComponent],
+  imports: [OrgAutocompleteFieldComponent, OrgButtonComponent, OrgIconButtonComponent],
   templateUrl: './collaborator-drawer.component.html',
   styleUrl: './collaborator-drawer.component.scss',
 })
@@ -21,19 +25,23 @@ export class CollaboratorDrawerComponent {
   readonly drawerData = input.required<CollaboratorDrawerRequestData>();
   readonly action = output<CollaboratorDrawerResult>();
   readonly closed = output<void>();
-  readonly email = signal('');
-  readonly isEmailValid = computed(() => Email.create(this.email()) !== null);
-  protected readonly emailMaxLength = Email.MAX;
+  /** The account picked in the list; null while only typing. */
+  readonly picked = signal<string | null>(null);
 
-  protected onInput(event: Event): void {
-    this.email.set((event.target as HTMLInputElement).value);
-  }
+  protected readonly options = computed<OrgSelectOption[]>(() =>
+    this.drawerData()
+      .candidates()
+      .map((person) => ({ value: person.uid, label: person.name })),
+  );
+  protected readonly hasCandidates = computed(() => this.options().length > 0);
 
   protected invite(): void {
-    const email = Email.create(this.email())?.value;
-    if (email) {
-      this.action.emit({ action: 'invite', email });
-      this.email.set('');
-    }
+    const uid = this.picked();
+    const person = this.drawerData()
+      .candidates()
+      .find((candidate) => candidate.uid === uid);
+    if (!person) return;
+    this.action.emit({ action: 'invite', uid: person.uid, name: person.name });
+    this.picked.set(null);
   }
 }

@@ -20,7 +20,11 @@ import {
   valueObjectValidator,
 } from '../../../../core/value-objects';
 import { GiftOptionsFieldComponent } from '../../../../shared/components/gift-options-field/gift-options-field.component';
-import { CompanionSelectorComponent } from '../companion-selector/companion-selector.component';
+import {
+  CompanionSelectorComponent,
+  renameCompanion,
+  type CompanionRename,
+} from '../companion-selector/companion-selector.component';
 import {
   FamilySelectorComponent,
   type InlineFamilyMemberPayload,
@@ -215,6 +219,20 @@ export class RsvpDrawerComponent {
   protected onAddCompanion(name: string): void {
     this.companionNames.update((names) => [...names, name]);
     this.selectedCompanions.update((current) => [...current, name]);
+  }
+
+  /** "Editar" on a companion: the new name everywhere the old one was. */
+  protected onRenameCompanion(rename: CompanionRename): void {
+    renameCompanion(
+      {
+        companionNames: this.companionNames,
+        selectedCompanions: this.selectedCompanions,
+        santaChecked: this.santaChecked,
+        santaGifts: this.santaGifts,
+        santaPhones: this.santaPhones,
+      },
+      rename,
+    );
   }
 
   protected onToggleFamilyMember(memberId: string): void {

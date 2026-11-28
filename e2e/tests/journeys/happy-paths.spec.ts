@@ -966,11 +966,25 @@ test.describe('Happy paths across the app', () => {
         uid: 'test-user-uid',
         email: 'luiz.gmr.dev@gmail.com',
         displayName: 'Luiz Organizer',
-        events: [mockHappyPathEvent],
+        // A guest who confirmed with an account: the one the owner may invite by name.
+        events: [
+          {
+            ...mockHappyPathEvent,
+            guests: [
+              {
+                id: 'g-amigo',
+                uid: 'amigo-uid',
+                name: 'Amigo Querido',
+                isConfirmed: true,
+                confirmedAt: new Date().toISOString(),
+              },
+            ],
+          },
+        ],
       });
     });
 
-    test('should open collaborator invite drawer with email input and non-default border', async ({
+    test('should open collaborator invite drawer with name input and non-default border', async ({
       page,
       eventEditorPage,
     }) => {
@@ -994,12 +1008,8 @@ test.describe('Happy paths across the app', () => {
         .first();
       await expect(dialog).toBeVisible();
 
-      // Assert email input and invite button
-      const emailInput = dialog
-        .locator(
-          'input[type="email"], [data-testid="collaborator-email-input"], org-text-field input',
-        )
-        .first();
+      // Assert name input and invite button
+      const emailInput = dialog.getByTestId('collaborator-name-input');
       const submitBtn = dialog
         .locator(
           'button[type="submit"], [data-testid="collaborator-invite-submit"], button.collaborator-dialog__submit-btn, org-button[label*="Convidar"] button',
@@ -1043,14 +1053,9 @@ test.describe('Happy paths across the app', () => {
         .first();
       await expect(dialog).toBeVisible();
 
-      // Fill email and submit
-      const emailInput = dialog
-        .locator(
-          'input[type="email"], [data-testid="collaborator-email-input"], org-text-field input',
-        )
-        .first();
-      await emailInput.fill('amigo@exemplo.com');
-      await emailInput.dispatchEvent('input');
+      // Type the name, pick the confirmed guest and submit
+      await dialog.getByTestId('collaborator-name-input').fill('amigo');
+      await page.getByRole('option', { name: 'Amigo Querido' }).click();
 
       const submitBtn = dialog
         .locator(
@@ -1067,7 +1072,7 @@ test.describe('Happy paths across the app', () => {
         )
         .first();
       await expect(snackBar).toBeVisible();
-      await expect(snackBar).toContainText(/Convite enviado para amigo@exemplo\.com/i);
+      await expect(snackBar).toContainText(/Convite enviado para Amigo Querido/i);
     });
   });
 });

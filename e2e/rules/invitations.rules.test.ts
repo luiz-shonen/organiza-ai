@@ -123,4 +123,37 @@ describe('collaborator invitation Firestore rules contract', () => {
     await assertFails(getDoc(invDoc));
     await assertFails(deleteDoc(invDoc));
   });
+
+  it('lets an account read and delete an invite sent to it by account, no one else', async () => {
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'events/event-1/invitations/invited-uid'), {
+        id: 'invited-uid',
+        eventId: 'event-1',
+        invitedEmail: '',
+        invitedUid: 'invited-uid',
+        createdAt: '2026-11-28T00:00:00.000Z',
+      });
+    });
+    const mine = testEnvironment
+      .authenticatedContext('invited-uid', { email: otherEmail })
+      .firestore();
+    const theirs = testEnvironment
+      .authenticatedContext('other-uid', { email: invitedEmail })
+      .firestore();
+
+    await assertSucceeds(
+      getDocs(
+        query(collectionGroup(mine, 'invitations'), where('invitedUid', '==', 'invited-uid')),
+      ),
+    );
+    await assertFails(
+      getDocs(
+        query(collectionGroup(theirs, 'invitations'), where('invitedUid', '==', 'invited-uid')),
+      ),
+    );
+    await assertFails(getDoc(doc(theirs, 'events/event-1/invitations/invited-uid')));
+    await assertFails(deleteDoc(doc(theirs, 'events/event-1/invitations/invited-uid')));
+    await assertSucceeds(getDoc(doc(mine, 'events/event-1/invitations/invited-uid')));
+    await assertSucceeds(deleteDoc(doc(mine, 'events/event-1/invitations/invited-uid')));
+  });
 });

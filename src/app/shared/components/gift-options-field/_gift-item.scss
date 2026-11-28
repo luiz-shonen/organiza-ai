@@ -12,7 +12,9 @@
 @mixin item {
   align-items: center;
   background: var(--org-surface-container-high);
-  border-radius: var(--org-radius-md);
+
+  // Soft corners, like a highlighted row in the lists (not a pill).
+  border-radius: var(--org-radius-xs);
   display: flex;
   gap: var(--org-space-xs);
   padding-block: var(--org-space-2xs);

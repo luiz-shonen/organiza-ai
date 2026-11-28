@@ -5,6 +5,7 @@ import {
   forwardRef,
   inject,
   input,
+  linkedSignal,
   model,
   signal,
 } from '@angular/core';
@@ -50,8 +51,10 @@ export class OrgDateFieldComponent implements ControlValueAccessor {
   /**
    * What the picker shows. Typing does not write back to it, so half a date stays in the
    * input instead of being cleared; the form still gets the parsed (or invalid) date.
+   * It follows `value`, so a date set from outside (`[(value)]`, read after the page loads)
+   * shows in the field.
    */
-  protected readonly pickerValue = signal<Date | null>(null);
+  protected readonly pickerValue = linkedSignal<Date | null>(() => this.value());
   private onChange: (value: Date | null) => void = () => undefined;
   private onTouched: () => void = () => undefined;
 

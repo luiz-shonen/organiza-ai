@@ -64,6 +64,33 @@
         border-bottom-color: transparent;
       }
     }
+
+    // The label clips its own box (for the ellipsis), and the app's font draws "g", "p" and "q"
+    // below a "normal" line: a little more line keeps their tails.
+    .mdc-floating-label {
+      line-height: var(--org-line-height-normal);
+    }
+  }
+
+  // The button at the end of a field (the calendar, the clock): clear of the outline, its round
+  // hover inside the field, its icon the size of the app's other icons.
+  ::ng-deep .mat-mdc-form-field-icon-suffix {
+    padding-inline-end: var(--org-space-sm);
+
+    // Material pads the button for a 24px icon: with a smaller one it sat off the middle.
+    .mat-mdc-icon-button {
+      align-items: center;
+      display: inline-flex;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .mat-datepicker-toggle svg,
+    .mat-icon {
+      block-size: var(--org-icon-size-md);
+      font-size: var(--org-icon-size-md);
+      inline-size: var(--org-icon-size-md);
+    }
   }
 }
 

@@ -50,7 +50,9 @@ const event = {
   ],
   declines: [{ id: 'caio', name: 'Caio', message: '' }],
   claims: [{ id: 'ana', name: 'Ana', entries: [] }],
-  invitations: [{ id: 'b@x.com', invitedBy: 'j@x.com', invitedByName: 'Jéssica' }],
+  invitations: [
+    { id: 'b@x.com', invitedBy: 'j@x.com', invitedByName: 'Jéssica', eventTitle: 'Natal' },
+  ],
 };
 
 test('migrate-referencia: plans the copied fields out and the phone into contacts', () => {
@@ -66,7 +68,7 @@ test('migrate-referencia: plans the copied fields out and the phone into contact
     { path: 'events/e1/declines/caio', remove: ['name'] },
     {
       path: 'events/e1/invitations/b@x.com',
-      remove: ['invitedByName'],
+      remove: ['invitedByName', 'eventTitle'],
       set: { invitedBy: 'owner' },
     },
   ]);

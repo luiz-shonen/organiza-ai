@@ -47,6 +47,19 @@
   }
 }
 
+// A title of two lines: Material's height gives way to the content, with the room of a touch.
+.org-expansion-panel__header--fit {
+  --mat-expansion-header-collapsed-state-height: auto;
+  --mat-expansion-header-expanded-state-height: auto;
+
+  min-block-size: calc(var(--org-touch) + var(--org-space-sm));
+  padding-block: var(--org-space-sm);
+}
+
+.org-expansion-panel--plain .org-expansion-panel__header.org-expansion-panel__header--fit {
+  padding-block: var(--org-space-sm);
+}
+
 .org-expansion-panel__heading {
   min-inline-size: 0;
   overflow: hidden;
@@ -74,10 +87,14 @@
   border: 0;
   border-radius: 0;
 
-  // A little room on the right: flush against the edge, the panel's clipping cut the
-  // corner of the open/close arrow.
+  // Room around the open/close arrow: away from what is beside it and from the edge (flush
+  // against it, the panel's clipping cut its corner).
   .org-expansion-panel__header {
-    padding: 0 var(--org-space-xs) 0 0;
+    padding: 0 var(--org-space-sm) 0 0;
+  }
+
+  ::ng-deep .mat-expansion-indicator {
+    margin-inline-end: var(--org-space-sm);
   }
 
   ::ng-deep .mat-expansion-panel-body {

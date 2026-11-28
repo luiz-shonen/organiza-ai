@@ -106,3 +106,43 @@ a,
 .mat-mdc-standard-chip {
   touch-action: manipulation;
 }
+
+// Material tooltips stop the page from scrolling on a phone: for the long press that shows
+// them they set `touch-action: none` on every icon that has one, so a scroll that starts on
+// an icon goes nowhere. Panning and pinching stay with the page; the long press still shows
+// the tooltip (a scroll cancels it).
+.mat-mdc-tooltip-trigger {
+  touch-action: manipulation !important;
+}
+
+// Scrollbars in the app's colours: thin, a soft thumb on a clear track, in light and dark.
+html {
+  --org-scrollbar-thumb: color-mix(in srgb, var(--org-on-surface-variant) 45%, transparent);
+  --org-scrollbar-thumb-hover: color-mix(in srgb, var(--org-on-surface-variant) 70%, transparent);
+
+  scrollbar-color: var(--org-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+// Safari still needs the older rules (browsers that know `scrollbar-color` ignore these).
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    block-size: 8px;
+    inline-size: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--org-scrollbar-thumb);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: var(--org-radius-full);
+
+    &:hover {
+      background-color: var(--org-scrollbar-thumb-hover);
+    }
+  }
+}

@@ -207,6 +207,23 @@ describe('push relay', () => {
     expect(pushed[0].url).toBe('https://fcm.googleapis.com/fcm/send/ana');
   });
 
+  it('notifies someone invited by account: the invite keeps only ids', async () => {
+    await call('/devices', 'token-ana', {
+      subscription: await subscription('https://fcm.googleapis.com/fcm/send/ana'),
+    });
+    const invitePath = 'events/e1/invitations/ana';
+    readable.set(`token-jessica ${invitePath}`, {
+      invitedUid: 'ana',
+      invitedBy: 'jessica',
+      createdAt: '2026-11-28T10:00:00.000Z',
+    });
+    // The title and the inviter's name are read by reference.
+    readable.set('token-jessica events/e1', { title: 'Natal 2026' });
+    readable.set('token-jessica publicProfiles/jessica', { name: 'Jéssica' });
+    const response = await call('/notify', 'token-jessica', { path: invitePath });
+    expect(await response.json()).toEqual({ sent: 1 });
+  });
+
   it('answers only the app', async () => {
     expect(
       (await call('/notify', 'token-ana', { path: noticePath }, 'https://evil.test')).status,

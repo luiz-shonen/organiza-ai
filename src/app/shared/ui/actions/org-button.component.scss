@@ -118,6 +118,11 @@
     --mat-button-text-label-text-color: var(--org-error);
   }
 
+  // Careful but not destructive ("Sortear de novo"): amber text, no fill.
+  &--text.org-button__control--warning-text {
+    --mat-button-text-label-text-color: var(--org-warning-ink);
+  }
+
   &--text {
     --mat-button-text-label-text-color: var(--org-on-primary-container);
     --mat-button-text-label-text-weight: var(--org-font-weight-semibold);

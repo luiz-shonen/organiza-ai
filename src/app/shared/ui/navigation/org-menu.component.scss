@@ -42,3 +42,39 @@
 .org-menu__panel .mat-mdc-menu-item:hover:not([disabled]) {
   background: color-mix(in srgb, var(--org-primary) 10%, transparent);
 }
+
+.org-menu__icon-trigger {
+  display: inline-flex;
+}
+
+.org-menu__panel .mat-mdc-menu-item .mat-mdc-menu-item-text {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--org-space-sm);
+}
+
+.org-menu__panel .mat-mdc-menu-item.org-menu__item--danger {
+  color: var(--org-error);
+}
+
+// Material styles a menu item's icon on its own (grey, a 16px margin, aligned to the text's
+// baseline): here it follows the item's colour (red on "danger") and sits centred on the label.
+.org-menu__panel .mat-mdc-menu-item .org-menu__item-icon {
+  display: flex;
+
+  .mat-icon {
+    color: currentColor;
+    margin: 0;
+    vertical-align: middle;
+  }
+}
+
+// A brand mark (WhatsApp) in an icon's place: the same 24px box as the icons beside it (their
+// glyph has a little air around it, so the mark gets it too), its own colours.
+.org-menu__panel .mat-mdc-menu-item .org-menu__item-image {
+  block-size: 24px;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 24px;
+  padding: 2px;
+}

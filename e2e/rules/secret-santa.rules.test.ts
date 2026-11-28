@@ -93,6 +93,17 @@ describe('secret santa Firestore rules contract', () => {
     );
   });
 
+  it('takes an optional swap day as "AAAA-MM-DD"', async () => {
+    const owner = accountDb('owner-uid');
+    const santa = { enabled: true, giftOptions: false };
+    await assertSucceeds(
+      updateDoc(doc(owner, 'events/e'), { secretSanta: { ...santa, swapDate: '2026-12-24' } }),
+    );
+    await assertFails(
+      updateDoc(doc(owner, 'events/e'), { secretSanta: { ...santa, swapDate: '24/12/2026' } }),
+    );
+  });
+
   it('accepts 1 to 10 gift options per person, chosen by the owner', async () => {
     const owner = accountDb('owner-uid');
     const withLimit = (maxGiftOptions: unknown) =>
@@ -134,6 +145,84 @@ describe('secret santa Firestore rules contract', () => {
     await assertFails(
       setDoc(doc(owner, path), { ...participant, giftOptions: Array(11).fill('Livro') }),
     );
+  });
+
+  it('keeps how many ideas and the day as drawn; on, off and the rules text still change', async () => {
+    const owner = accountDb('owner-uid');
+    const settings = { enabled: true, giftOptions: false, maxGiftOptions: 3 };
+    await updateDoc(doc(owner, 'events/e'), { secretSanta: settings });
+    await setDoc(doc(owner, 'events/e/secretSanta/draw'), {
+      drawnAt: 'now',
+      participantIds: ['p1'],
+      links: [],
+    });
+    await assertFails(
+      updateDoc(doc(owner, 'events/e'), { secretSanta: { ...settings, maxGiftOptions: 5 } }),
+    );
+    await assertFails(
+      updateDoc(doc(owner, 'events/e'), { secretSanta: { ...settings, drawDate: '2026-12-20' } }),
+    );
+    // On and off still work (nothing is deleted), and so does cancelling it.
+    await assertSucceeds(
+      updateDoc(doc(owner, 'events/e'), { secretSanta: { ...settings, giftOptions: true } }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(owner, 'events/e'), { secretSanta: { ...settings, enabled: false } }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(owner, 'events/e'), {
+        secretSanta: { ...settings, drawnAt: 'later' },
+        secretSantaRules: 'Troca na ceia, às 22h',
+      }),
+    );
+  });
+
+  it('after the draw, fixes only the name of someone added by hand, never their ideas', async () => {
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'events/e/secretSantaParticipants/p1'), {
+        name: 'Camla',
+        giftOptions: ['Livro'],
+      });
+      await setDoc(doc(db, 'events/e/secretSantaParticipants/p2'), {
+        name: 'Bia',
+        giftOptions: [],
+        joinedBy: 'bia-uid',
+      });
+      await setDoc(doc(db, 'events/e/secretSanta/draw'), {
+        drawnAt: 'now',
+        participantIds: ['p1', 'p2'],
+        links: [],
+      });
+    });
+    const collab = accountDb('collab-uid');
+    const entry = (id: string) => doc(collab, `events/e/secretSantaParticipants/${id}`);
+    await assertSucceeds(updateDoc(entry('p1'), { name: 'Camila' }));
+    await assertSucceeds(
+      setDoc(doc(collab, 'events/e/secretSantaPhones/p1'), { phone: '(11) 98888-1111' }),
+    );
+    await assertFails(updateDoc(entry('p1'), { giftOptions: ['Chinelo'] }));
+    // A guest's own entry is theirs: the name comes from their profile.
+    await assertFails(updateDoc(entry('p2'), { name: 'Beatriz' }));
+    await assertFails(
+      updateDoc(doc(accountDb('stranger-uid'), 'events/e/secretSantaParticipants/p1'), {
+        name: 'X',
+      }),
+    );
+  });
+
+  it('freezes the list while the amigo oculto is cancelled, until "Reabrir"', async () => {
+    const owner = accountDb('owner-uid');
+    const entry = doc(owner, 'events/e/secretSantaParticipants/p9');
+    const cancelled = { enabled: true, giftOptions: true, maxGiftOptions: 3 };
+    await assertSucceeds(
+      updateDoc(doc(owner, 'events/e'), {
+        secretSanta: { ...cancelled, cancelledAt: '2026-11-28T10:00:00.000Z' },
+      }),
+    );
+    await assertFails(setDoc(entry, participant));
+    await assertSucceeds(updateDoc(doc(owner, 'events/e'), { secretSanta: cancelled }));
+    await assertSucceeds(setDoc(entry, participant));
   });
 
   it('keeps the draw, with every link, to the owner', async () => {

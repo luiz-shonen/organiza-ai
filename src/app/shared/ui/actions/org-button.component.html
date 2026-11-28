@@ -25,11 +25,12 @@
     }
     <span class="org-button__label">{{ label() }}</span>
   </button>
-} @else if (variant() === 'text' || variant() === 'danger-text') {
+} @else if (variant() === 'text' || variant() === 'danger-text' || variant() === 'warning-text') {
   <button
     mat-button
     class="org-button__control org-button__control--text"
     [class.org-button__control--danger-text]="variant() === 'danger-text'"
+    [class.org-button__control--warning-text]="variant() === 'warning-text'"
     [class.org-button__control--gradient]="gradient()"
     [class.org-button__control--full-width]="fullWidth()"
     [class.org-button__control--compact]="compact()"

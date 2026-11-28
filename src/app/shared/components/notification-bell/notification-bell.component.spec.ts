@@ -38,9 +38,7 @@ describe('NotificationBellComponent push line', () => {
           provide: CollaboratorInvitesService,
           useValue: {
             invites: signal([]),
-            isSeen: () => true,
             refresh: vi.fn(),
-            markSeen: vi.fn(),
           },
         },
         { provide: EventService, useValue: {} },

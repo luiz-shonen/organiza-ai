@@ -111,6 +111,33 @@ describe('a cancelled event is locked until the owner reopens it', () => {
     await assertSucceeds(setDoc(doc(owner, 'events/e/secretSanta/draw'), draw));
   });
 
+  it('the owner tells a collaborator they were taken out, only right after it', async () => {
+    const owner = accountDb('owner-uid');
+    const path = 'users/collab-uid/notifications/collaborator-removed_e';
+    const notice = {
+      ...statusNotice('Você saiu da organização'),
+      kind: 'collaborator-removed',
+    };
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'events/e/collaborators/collab-uid'), {
+        email: 'collab-uid@test.com',
+      });
+    });
+    // Still organizing: not yet.
+    await assertFails(setDoc(doc(owner, path), notice));
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), 'events/e'), { collaborators: [] });
+    });
+    await assertSucceeds(setDoc(doc(owner, path), notice));
+    // Never someone who did not organize it, nor written by anyone but the owner.
+    await assertFails(
+      setDoc(doc(owner, 'users/guest-uid/notifications/collaborator-removed_e'), notice),
+    );
+    await assertFails(
+      setDoc(doc(accountDb('guest-uid'), path), { ...notice, actorUid: 'guest-uid' }),
+    );
+  });
+
   it('the owner tells guests and collaborators, nobody else', async () => {
     const owner = accountDb('owner-uid');
     const notice = statusNotice('Evento cancelado');

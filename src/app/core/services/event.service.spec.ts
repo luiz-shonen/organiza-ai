@@ -335,13 +335,12 @@ describe('EventService', () => {
 
   describe('collaborator management', () => {
     it('inviteCollaborator creates invitation document', async () => {
-      await service.inviteCollaborator('evt-1', 'Collab@Test.com', 'My Party', 'host-uid');
+      await service.inviteCollaborator('evt-1', 'Collab@Test.com', 'host-uid');
 
-      // Who invites by account only: the bell names them from their profile.
+      // Only ids: the bell names who invites by their profile, and the event by its own title.
       expect(mockGateway.setDoc).toHaveBeenCalledWith('events/evt-1/invitations/collab@test.com', {
         id: 'collab@test.com',
         eventId: 'evt-1',
-        eventTitle: 'My Party',
         invitedEmail: 'collab@test.com',
         invitedBy: 'host-uid',
         createdAt: expect.any(String),
@@ -360,6 +359,17 @@ describe('EventService', () => {
       expect(mockGateway.deleteDoc).toHaveBeenCalledWith(
         'events/evt-1/collaborators/user-collab-1',
       );
+    });
+
+    it('removeCollaborator tells them once out, before their record goes, and never fails on it', async () => {
+      const order: string[] = [];
+      mockGateway.updateDoc.mockImplementationOnce(async () => void order.push('out'));
+      mockGateway.deleteDoc.mockImplementationOnce(async () => void order.push('record'));
+      await service.removeCollaborator('evt-1', 'user-collab-1', async () => {
+        order.push('tell');
+        throw new Error('permission-denied');
+      });
+      expect(order).toEqual(['out', 'tell', 'record']);
     });
 
     it('listPendingInvitations returns mapped invitations observable', () => {

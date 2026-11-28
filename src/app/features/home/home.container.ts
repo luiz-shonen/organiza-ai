@@ -149,10 +149,10 @@ export class HomeContainer {
   /** Confirmed, but the event asks for approval and the organizer has not approved it yet. */
   private readonly waitingIds = signal<ReadonlySet<string>>(new Set());
 
-  /** The name on the member's profile ("Jéssica Mello"), read with the rest of their data. */
+  /** The name on the member's profile ("Jéssica Melo"), read with the rest of their data. */
   private readonly profileName = signal('');
 
-  /** "Olá, Jéssica Mello": the profile name, as on the Perfil page. */
+  /** "Olá, Jéssica Melo": the profile name, as on the Perfil page. */
   protected readonly greetingName = computed(
     () =>
       this.profileName() || this.member()?.displayName || this.member()?.email?.split('@')[0] || '',
@@ -354,12 +354,7 @@ export class HomeContainer {
     };
     this.households.update((all) => ({ ...all, [eventId]: { ...household, claims } }));
     try {
-      await this.claimService.saveClaims(
-        eventId,
-        user.uid,
-        claims.name ?? this.profileName(),
-        claims.entries,
-      );
+      await this.claimService.saveClaims(eventId, user.uid, claims.entries);
     } catch (error) {
       this.households.update((all) => ({ ...all, [eventId]: household }));
       this.feedback.error(explainError('Não foi possível salvar. Tente novamente.', error));

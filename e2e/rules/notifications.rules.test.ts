@@ -68,6 +68,10 @@ describe('in-app notifications Firestore rules contract', () => {
     const owner = accountDb('owner-uid');
     await assertSucceeds(setDoc(doc(owner, path), notice));
     await assertSucceeds(setDoc(doc(owner, path), { ...notice, title: 'Seu novo link' }));
+    // Cancelled: the notice points to the event, never to another one's page.
+    const cancelled = { ...notice, title: 'Amigo oculto cancelado', actionLabel: 'Ver evento' };
+    await assertSucceeds(setDoc(doc(owner, path), { ...cancelled, actionUrl: '/evento/e' }));
+    await assertFails(setDoc(doc(owner, path), { ...cancelled, actionUrl: '/evento/other' }));
   });
 
   it('refuses a notice from anyone else, for another id, or pointing outside the app', async () => {

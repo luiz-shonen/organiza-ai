@@ -93,8 +93,8 @@ describe('GuestListCardComponent', () => {
     const helper = element.querySelectorAll('[data-testid="guest-role-badge"]')[1];
     expect(helper?.getAttribute('aria-label')).toBe('Ajuda a organizar o evento');
     expect(helper?.textContent).toContain('handshake');
-    // Bia answered; the host did not.
-    expect(element.textContent).toContain('1 família respondeu');
+    // Families are not counted: who is family to whom across the rows is not known.
+    expect(element.textContent).not.toContain('família');
   });
 
   it('shows each person and what they bring, without phones', async () => {
@@ -268,12 +268,17 @@ describe('GuestListCardComponent', () => {
       expect(el.querySelector('[data-testid="guest-manual-tag"]')).toBeNull();
       expect(button(el, 'guest-manual-add-btn')).not.toBeNull();
 
+      // Editar and Remover da lista sit in "Mais opções" (⋮) at the end of the row.
+      expect(button(el, 'guest-manual-menu-btn')).not.toBeNull();
+      const card = fixture.componentInstance as unknown as {
+        onManualAction(action: string, household: unknown): void;
+      };
       const removed = vi.fn();
       fixture.componentInstance.removeManual.subscribe(removed);
-      button(el, 'guest-manual-remove-btn')!.click();
+      card.onManualAction('remove', cida);
       expect(removed).toHaveBeenCalledWith(cida);
 
-      button(el, 'guest-manual-edit-btn')!.click();
+      card.onManualAction('edit', cida);
       fixture.detectChanges();
       const nameInput = document.querySelector<HTMLInputElement>(
         'input[data-testid="manual-guest-name-input"]',
@@ -291,7 +296,7 @@ describe('GuestListCardComponent', () => {
       const { el } = await renderManual(false);
       expect(button(el, 'guest-manual-add-btn')).toBeNull();
       expect(el.querySelector('[data-testid="guest-manual-tag"]')).toBeNull();
-      expect(button(el, 'guest-manual-edit-btn')).toBeNull();
+      expect(button(el, 'guest-manual-menu-btn')).toBeNull();
       expect(el.textContent).toContain('Tia Cida');
     });
   });

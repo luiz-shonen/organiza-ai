@@ -23,15 +23,15 @@ export class ClaimService {
     return this.gateway.getDocWithId<Omit<EventClaims, 'id'>>(`${this.claimsPath(eventId)}/${uid}`);
   }
 
-  /** Replaces the household's entries; an empty list removes the document. */
+  /**
+   * Replaces the household's entries; an empty list removes the document. The household is
+   * named by its account (the document id is the uid), so no name is kept: neither on the
+   * document nor on the account holder's own lines (`memberId` null). A relative has no account,
+   * so their line keeps their name (`who`).
+   */
   async saveClaims(
     eventId: string,
     uid: string,
-    /**
-     * The household's name, still written until the cleanup (plan item 6): older app versions
-     * send it back when ticking "comprado". The screens name the household by its account.
-     */
-    name: string,
     entries: readonly ItemClaimEntry[],
   ): Promise<void> {
     const path = `${this.claimsPath(eventId)}/${uid}`;
@@ -40,8 +40,9 @@ export class ClaimService {
       return;
     }
     await this.gateway.setDoc(path, {
-      name,
-      entries: entries.map((entry) => ({ ...entry })),
+      entries: entries.map((entry) =>
+        entry.memberId === null ? { ...entry, who: '' } : { ...entry },
+      ),
       updatedAt: new Date().toISOString(),
     });
   }

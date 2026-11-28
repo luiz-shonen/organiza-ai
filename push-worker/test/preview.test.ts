@@ -42,6 +42,13 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   }
   if (url === 'https://pt.aliexpress.com/item/1.html') return html(PRODUCT);
   if (url === 'https://loja.com.br/bloqueia') return html('captcha', 403);
+  // Like Shopee: a bare page to unknown crawlers, the product to WhatsApp's.
+  if (url === 'https://shopee.com.br/chinelo') {
+    const agent = new Headers(init?.headers).get('user-agent') ?? '';
+    return agent.startsWith('WhatsApp')
+      ? html('<meta property="og:title" content="Chinelo verde 36">')
+      : html('<div id="app"></div>');
+  }
   return html('<title>Outra</title>');
 }) as unknown as typeof fetch;
 
@@ -97,6 +104,12 @@ describe('link preview', () => {
   it('still answers with the address when the store blocks the reading', async () => {
     const preview = await previewLink('https://loja.com.br/bloqueia', 'sb-key', fakeFetch);
     expect(preview).toMatchObject({ unreadable: true, host: 'loja.com.br', title: '' });
+  });
+
+  it('asks again as another crawler when the store shows nothing to the first', async () => {
+    const preview = await previewLink('https://shopee.com.br/chinelo', 'sb-key', fakeFetch);
+    expect(preview).toMatchObject({ title: 'Chinelo verde 36', unreadable: false });
+    expect(fetched.filter((u) => u.includes('shopee'))).toHaveLength(2);
   });
 });
 

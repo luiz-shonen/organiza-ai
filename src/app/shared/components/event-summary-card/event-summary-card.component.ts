@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CardLinkDirective } from '../card-link/card-link.directive';
 import { getCategoryClass, getCategoryHue, type PartyEvent } from '../../../core/models';
 import { addressLines, formatWeekdayTime } from '../../../core/utils';
 import {
@@ -26,6 +27,7 @@ export interface EventSummaryStatus {
   standalone: true,
   imports: [
     RouterLink,
+    CardLinkDirective,
     OrgSurfaceComponent,
     OrgTooltipComponent,
     OrgBadgeComponent,

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CardLinkDirective } from '../card-link/card-link.directive';
 import { getCategoryClass, getCategoryHue, type PartyEvent } from '../../../core/models';
 import { formatDaySpan, inviteInitial, inviteTheme } from '../../../core/utils';
 import { OrgBadgeComponent, OrgSurfaceComponent, type OrgBadgeVariant } from '../../ui';
@@ -14,7 +15,7 @@ import type { EventSummaryStatus } from '../event-summary-card/event-summary-car
 @Component({
   selector: 'app-invite-envelope',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, OrgBadgeComponent, OrgSurfaceComponent],
+  imports: [RouterLink, CardLinkDirective, OrgBadgeComponent, OrgSurfaceComponent],
   templateUrl: './invite-envelope.component.html',
   styleUrl: './invite-envelope.component.scss',
 })

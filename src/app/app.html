@@ -80,7 +80,8 @@
             [class.app-toolbar__brand--inset]="!backRoute() && !isDesignSystemPage()"
             aria-label="Organiza AI · ir para o início"
           >
-            <org-logo [markOnPhone]="true" />
+            <!-- On a phone the name fits beside the mark, except next to the back arrow. -->
+            <org-logo [markOnPhone]="!!backRoute() || isDesignSystemPage()" />
           </a>
         </div>
 

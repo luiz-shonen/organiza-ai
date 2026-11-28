@@ -19,6 +19,7 @@
           <li class="gift-field__editing">
             <org-text-field
               class="gift-field__edit"
+              [dense]="true"
               [label]="'Opção ' + (i + 1)"
               [testId]="testIdPrefix() + '-gift-edit-input'"
               [maxLength]="giftMaxLength"
@@ -76,6 +77,7 @@
     <div class="gift-field__add">
       <org-text-field
         class="gift-field__new"
+        [dense]="true"
         [label]="gifts().length ? 'Adicionar mais uma opção' : 'Nova opção'"
         placeholder="Ex: Chinelo, cor verde, tamanho 36"
         [testId]="testIdPrefix() + '-gift-input'"

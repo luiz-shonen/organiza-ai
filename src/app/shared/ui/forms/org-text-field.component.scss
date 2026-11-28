@@ -1,4 +1,5 @@
 @use 'field';
+@use '@angular/material' as mat;
 
 :host {
   display: block;
@@ -29,4 +30,9 @@
 .org-text-field__suffix {
   display: inline-flex;
   line-height: normal;
+}
+
+// Compact: a short list edited in place, not a form.
+.org-text-field--dense {
+  @include mat.form-field-density(-3);
 }

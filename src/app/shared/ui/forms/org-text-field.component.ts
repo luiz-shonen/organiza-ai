@@ -79,6 +79,8 @@ export class OrgTextFieldComponent implements ControlValueAccessor {
   public readonly disabled = input(false);
   public readonly required = input(false);
   public readonly readOnly = input(false);
+  /** A compact field, for a short list edited in place (a gift idea, a companion's name). */
+  public readonly dense = input(false);
   public readonly min = input<string | number | null>(null);
   public readonly max = input<string | number | null>(null);
   /** Keyboard to show on phones, e.g. 'numeric' for a quantity typed as text. */

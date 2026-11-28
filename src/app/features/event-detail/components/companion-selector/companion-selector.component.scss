@@ -1,5 +1,3 @@
-@use '@angular/material' as mat;
-
 :host {
   display: block;
 }
@@ -7,10 +5,6 @@
 // A name fixed in place: the same compact field as an amigo oculto gift idea.
 .companion-selector__editing {
   list-style: none;
-}
-
-:host ::ng-deep .companion-selector__edit {
-  @include mat.form-field-density(-3);
 }
 
 .companion-selector__list {

@@ -46,6 +46,8 @@ export interface GuestHousehold {
   host?: boolean;
   /** Helps organise the event (a collaborator who answered): a handshake on the avatar. */
   collaborator?: boolean;
+  /** When the guest confirmed (ISO). */
+  confirmedAt?: string;
 }
 
 /** People in a household, pets left out. */
@@ -172,6 +174,7 @@ export function buildGuestHouseholds(
         name: guest.name,
         phone: guest.phone ?? '',
         ...(guest.photoUrl ? { photoUrl: guest.photoUrl } : {}),
+        ...(guest.confirmedAt ? { confirmedAt: guest.confirmedAt } : {}),
         people: [...family, ...companions].map((person) => person.name),
         bring: linesFor(allTotals, itemsById),
         members: [holder, ...family, ...companions],

@@ -9,7 +9,7 @@ import { SecretSantaService } from './secret-santa.service';
  * their answer, what they bring and their amigo oculto entry while the draw is still open. A
  * relative has no account to look up, so their new name only reaches the events this way.
  * An account holder is never rewritten here: every screen reads them by uid from their profile.
- * (This whole service goes with the cleanup, plan item 6.)
+ * A relative is the one thing still copied into events on purpose (see firebase-and-auth).
  *
  * Best effort and quiet: an event that is closed or gone keeps its old copy.
  */

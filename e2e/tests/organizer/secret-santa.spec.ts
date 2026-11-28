@@ -165,7 +165,8 @@ test.describe('Amigo oculto', () => {
     });
 
     await eventEditorPage.saveEvent();
-    await expect(page).toHaveURL(/\/meus-eventos$/);
+    // Saved: back to the event, where the change shows.
+    await expect(page).toHaveURL(/\/evento\/[^/?]+$/);
     const store = await readStore(page);
     const saved = store['events'].find((e) => e.id === EVENT_ID);
     expect(saved?.['secretSanta']).toEqual({
@@ -224,8 +225,13 @@ test.describe('Amigo oculto', () => {
 
     const list = people.getByTestId('secret-santa-participants');
     await expect(list).toContainText('Vó Maria');
-    // The ideas fold under the name: "Ver 2 ideias de presente" opens them.
-    await list.getByTestId('gift-options-list-toggle').first().click();
+    // One row per person, like "Confirmados": how many ideas, and the row opens them.
+    await expect(list.getByTestId('secret-santa-gift-count').first()).toHaveText('2 ideias');
+    await list
+      .getByTestId('secret-santa-participant')
+      .first()
+      .locator('mat-expansion-panel-header')
+      .click();
     await expect(list.getByTestId('secret-santa-gifts')).toContainText(
       'Chinelo, cor verde, tamanho 37',
     );
@@ -304,8 +310,10 @@ test.describe('Amigo oculto', () => {
     await expect(card.getByTestId('secret-santa-count-tag')).toHaveText('3 no sorteio');
     await card.getByTestId('secret-santa-draw-btn').click();
 
-    const links = card.getByTestId('secret-santa-links');
-    await expect(links.locator('li')).toHaveCount(3);
+    // One list: each person with their link (opened or not) and what to do with it in "⋮".
+    const rows = card.getByTestId('secret-santa-participant');
+    await expect(rows).toHaveCount(3);
+    await expect(card.getByTestId('secret-santa-links')).toHaveCount(0);
     // What to do when a link shows as opened but the person says it was not them.
     await expect(card.getByTestId('secret-santa-leak-hint')).toContainText(
       'Um link aparece aberto e a pessoa diz que não abriu? Sorteie de novo.',
@@ -318,14 +326,20 @@ test.describe('Amigo oculto', () => {
     await expect(lockedList.getByRole('button', { name: /^Remover / })).toHaveCount(0);
     await expect(page.locator('.event-detail__lead app-secret-santa-card')).toHaveCount(1);
     // The owner sees whom to send each link to, never who drew whom: one name per row.
-    const luizRow = links.locator('li').filter({ hasText: 'Luiz' });
+    const luizRow = rows.filter({ hasText: 'Luiz' });
     await expect(luizRow).not.toContainText('Jéssica');
     await expect(luizRow).not.toContainText('Vó Maria');
 
     // Jéssica has an account: she also got a notice in the app, with her own link.
-    const jessicaRow = links.locator('li').filter({ hasText: 'Jéssica' });
-    await expect(jessicaRow.getByTestId('secret-santa-in-app')).toHaveText('Avisado(a) no app');
-    await expect(luizRow.getByTestId('secret-santa-in-app')).toHaveCount(0);
+    const jessicaRow = rows.filter({ hasText: 'Jéssica' });
+    await expect(jessicaRow.getByTestId('secret-santa-link-status')).toContainText(
+      'avisado(a) no app',
+    );
+    await expect(luizRow.getByTestId('secret-santa-link-status')).not.toContainText('no app');
+    // Locked: the menu has the link, never "Remover".
+    await luizRow.getByTestId('secret-santa-menu-btn').click();
+    await expect(page.getByTestId('secret-santa-remove-btn')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     const notices = (await readStore(page))['users/guest-jessica/notifications'];
     expect(notices).toHaveLength(1);
     expect(notices[0].id).toBe(`secret-santa_${EVENT_ID}`);
@@ -348,11 +362,8 @@ test.describe('Amigo oculto', () => {
         return null;
       };
     });
-    await links
-      .locator('li')
-      .filter({ hasText: 'Luiz' })
-      .getByRole('button', { name: 'Enviar no WhatsApp' })
-      .click();
+    await luizRow.getByTestId('secret-santa-menu-btn').click();
+    await page.getByTestId('secret-santa-whatsapp-btn').click();
     const opened = await page.evaluate(
       () => (window as unknown as { __openedUrls: string[] }).__openedUrls[0] ?? '',
     );
@@ -366,17 +377,12 @@ test.describe('Amigo oculto', () => {
     // The link is a random UUID, never a name.
     const luizToken = message.split('/amigo-oculto/')[1];
     expect(luizToken).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    await expect(links.getByTestId('secret-santa-link-status').first()).toHaveText(
-      'Ainda não abriu',
-    );
+    await expect(luizRow.getByTestId('secret-santa-link-status')).toHaveText('Ainda não abriu');
 
     // Luiz opened the link and did not write the name down: a new link, same person drawn.
     const luizReveal = reveals.find((r) => r.id === luizToken)!;
-    await links
-      .locator('li')
-      .filter({ hasText: 'Luiz' })
-      .getByRole('button', { name: 'Novo link' })
-      .click();
+    await luizRow.getByTestId('secret-santa-menu-btn').click();
+    await page.getByTestId('secret-santa-new-link-btn').click();
     await expect(page.getByRole('dialog')).toContainText(
       'Com o novo link, Luiz pode ver de novo quem tirou (a mesma pessoa).',
     );
@@ -468,9 +474,9 @@ test.describe('Amigo oculto', () => {
     });
     await page.goto(`/evento/${EVENT_ID}`);
 
-    const links = page.getByTestId('secret-santa-links');
-    await expect(links).toContainText('Jéssica Araújo');
-    await expect(links).not.toContainText('Jéssica Melo');
+    const list = page.getByTestId('secret-santa-participants');
+    await expect(list).toContainText('Jéssica Araújo');
+    await expect(list).not.toContainText('Jéssica Melo');
     await expect(page.getByTestId('guests-declines')).toHaveText(/Fábio Akita/);
     await expect(page.getByTestId('guest-list-card')).toContainText('Jéssica Araújo');
   });
@@ -511,8 +517,13 @@ test.describe('Amigo oculto', () => {
     const roster = page.getByTestId('secret-santa-roster');
     await expect(roster).toContainText('2 pessoas no sorteio');
     await expect(roster.getByTestId('secret-santa-roster-person')).toHaveCount(2);
-    await roster.getByTestId('gift-options-list-toggle').first().click();
+    // A row each, as the organizers see it: a tap on the person opens their ideas.
+    await roster.getByTestId('secret-santa-roster-person').filter({ hasText: 'Luiz' }).click();
     await expect(roster).toContainText('Livro');
+    await page.screenshot({
+      path: 'e2e/screenshots/secret-santa-guest-roster.png',
+      fullPage: true,
+    });
     await expect(roster).not.toContainText('(11)');
     // Managing the draw is the organizers' side: none of it here.
     await expect(page.getByTestId('secret-santa-card')).toHaveCount(0);
@@ -759,5 +770,49 @@ test.describe('Amigo oculto', () => {
     const store = await readStore(page);
     expect(store['users/guest-jessica/notifications'][0]['readAt']).toEqual(expect.any(String));
     expect(store['secretSantaReveals'][0]['openedAt']).toEqual(expect.any(String));
+  });
+
+  test('cancelling keeps the people and ideas; "Reabrir" opens it again and tells them', async ({
+    page,
+  }) => {
+    await setupMockAuthSession(page, {
+      uid: 'test-user-uid',
+      email: 'organizer@organizaai.test',
+      displayName: 'Luiz Organizer',
+      events: [christmasEvent({ enabled: true, giftOptions: true })],
+      collections: { [`events/${EVENT_ID}/secretSantaParticipants`]: participants },
+    });
+    await page.goto(`/evento/${EVENT_ID}`);
+    const card = page.getByTestId('secret-santa-card');
+    await card.getByTestId('secret-santa-draw-btn').click();
+    await expect(card.getByTestId('secret-santa-participant')).toHaveCount(3);
+
+    await card.getByTestId('secret-santa-cancel-btn').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Reabrir amigo oculto');
+    await dialog.getByTestId('org-confirm-submit').click();
+    // A status: the draw, its buttons and links go; the people and their ideas stay.
+    await expect(card.getByTestId('secret-santa-cancelled')).toBeVisible();
+    await expect(card.getByTestId('secret-santa-redraw-btn')).toHaveCount(0);
+    await expect(card.getByTestId('secret-santa-draw-btn')).toHaveCount(0);
+    await expect(card.getByTestId('secret-santa-participant')).toHaveCount(3);
+    let store = await readStore(page);
+    expect(store[`events/${EVENT_ID}/secretSantaParticipants`]).toHaveLength(3);
+    expect(store['secretSantaReveals'] ?? []).toHaveLength(0);
+    expect(store['users/guest-jessica/notifications'][0]['title']).toBe('Amigo oculto cancelado');
+
+    await card.getByTestId('secret-santa-reopen-btn').click();
+    // Reopened, then straight to the editor's amigo oculto step to set it up anew.
+    await expect(page).toHaveURL(/\/meus-eventos\/evento\/natal-2026/);
+    await expect(page.getByTestId('event-editor-step-secret-santa')).toBeVisible();
+    store = await readStore(page);
+    const santa = store['events'].find((e) => e.id === EVENT_ID)!['secretSanta'] as Record<
+      string,
+      unknown
+    >;
+    expect(santa['cancelledAt']).toBeUndefined();
+    expect(store['users/guest-jessica/notifications'][0]['title']).toBe(
+      'Amigo oculto aberto de novo',
+    );
   });
 });

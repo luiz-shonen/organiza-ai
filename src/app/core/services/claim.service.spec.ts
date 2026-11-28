@@ -23,18 +23,20 @@ describe('ClaimService', () => {
     expect(gateway.collectionSnapshot).toHaveBeenCalledWith('events/evt-1/claims');
   });
 
-  it("stores the household's entries under the account holder's uid", async () => {
-    const entry = { itemId: 'i1', memberId: null, who: 'Ana', quantity: 2, bought: false };
-    await service.saveClaims('evt-1', 'uid-1', 'Ana', [entry]);
+  it("stores the household's entries under the account holder's uid, named by it", async () => {
+    const own = { itemId: 'i1', memberId: null, who: 'Ana', quantity: 2, bought: false };
+    const relative = { itemId: 'i2', memberId: 'm1', who: 'Bia', quantity: 1, bought: false };
+    await service.saveClaims('evt-1', 'uid-1', [own, relative]);
 
-    expect(gateway.setDoc).toHaveBeenCalledWith(
-      'events/evt-1/claims/uid-1',
-      expect.objectContaining({ name: 'Ana', entries: [entry] }),
-    );
+    const saved = gateway.setDoc.mock.calls[0][1] as Record<string, unknown>;
+    expect(gateway.setDoc.mock.calls[0][0]).toBe('events/evt-1/claims/uid-1');
+    // No copy of the account's name: not on the document, not on its own lines.
+    expect(saved).not.toHaveProperty('name');
+    expect(saved['entries']).toEqual([{ ...own, who: '' }, relative]);
   });
 
   it('removes the document when nothing is left', async () => {
-    await service.saveClaims('evt-1', 'uid-1', 'Ana', []);
+    await service.saveClaims('evt-1', 'uid-1', []);
     expect(gateway.deleteDoc).toHaveBeenCalledWith('events/evt-1/claims/uid-1');
     expect(gateway.setDoc).not.toHaveBeenCalled();
   });

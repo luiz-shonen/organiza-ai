@@ -18,7 +18,7 @@
  *   Com `--drop-names`, apaga também `name` e `phone` da resposta.
  * - `declines`: apaga `name`. Com `--drop-names`, `claims` também perde `name`.
  * - `invitations`: `invitedBy` com e-mail vira o uid de quem criou o evento; apaga
- *   `invitedByName` e `invitedByPhoto`.
+ *   `invitedByName`, `invitedByPhoto` e `eventTitle` (o título vem do próprio evento).
  * - `users/{uid}/notifications`: apaga `actorName` e `eventTitle`.
  *
  * Com `--amigo-oculto` (só depois do deploy da lista única, PR #38), por evento:
@@ -112,7 +112,7 @@ export function planEvent(event, contacts = {}, { dropNames = false } = {}) {
     }
   }
   for (const invite of event.invitations ?? []) {
-    const remove = present(invite, ['invitedByName', 'invitedByPhoto']);
+    const remove = present(invite, ['invitedByName', 'invitedByPhoto', 'eventTitle']);
     const set = isEmail(invite.invitedBy) && data.createdBy ? { invitedBy: data.createdBy } : null;
     if (remove.length || set) {
       writes.push({

@@ -25,15 +25,9 @@ export class EventDetailPage extends BasePage {
       .or(page.locator('.countdown, .event-card__countdown, .event-card__date, app-event-hero'));
     // The RSVP card also offers "Não poderei ir"; the confirm button is the one with the test id.
     this.rsvpBtn = page.getByTestId('rsvp-action-btn').locator('button');
-    this.pixCard = page.getByTestId('pix-card');
-    this.copyPixBtn = page
-      .getByTestId('copy-pix-btn')
-      .locator('button')
-      .or(
-        page.locator(
-          'app-pix-card button, app-pix-payment-card button, button:has-text("Copiar"), [aria-label*="Copiar"]',
-        ),
-      );
+    // On a computer the Pix sits in the side column, on a phone further down: the one shown.
+    this.pixCard = page.locator('[data-testid="pix-card"]:visible');
+    this.copyPixBtn = this.pixCard.getByTestId('copy-pix-btn').locator('button');
     this.confettiCanvas = page.getByTestId('confetti-canvas').or(page.locator('canvas'));
     this.titleHeading = page
       .getByRole('heading', { level: 1 })

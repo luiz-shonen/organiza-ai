@@ -114,6 +114,26 @@ describe('SecretSantaService', () => {
     }
   });
 
+  it('cancels: every link and the draw go, it is marked cancelled, the people stay', async () => {
+    const drawn = { ...event, secretSanta: { enabled: true, giftOptions: true, drawnAt: 'x' } };
+    const draw = await service.draw(drawn, people, null);
+    gateway.batchOps.delete.mockClear();
+    gateway.batchOps.update.mockClear();
+
+    await service.cancel(drawn, draw);
+
+    const deleted = gateway.batchOps.delete.mock.calls.map(([path]) => path as string);
+    for (const link of draw.links) {
+      expect(deleted).toContain(`secretSantaReveals/${link.token}`);
+    }
+    expect(deleted).toContain('events/evt-1/secretSanta/draw');
+    expect(deleted.some((path) => path.includes('secretSantaParticipants'))).toBe(false);
+    expect(gateway.batchOps.update).toHaveBeenCalledWith('events/evt-1', {
+      secretSanta: { enabled: true, giftOptions: true, cancelledAt: expect.any(String) },
+      updatedAt: expect.any(String),
+    });
+  });
+
   it('sends a new link to one person, with the same person drawn, and drops the old one', async () => {
     const draw = await service.draw(event, people, null);
     const old = draw.links.find((l) => l.participantId === 'p2')!;
@@ -241,6 +261,52 @@ describe('SecretSantaService', () => {
       expect.objectContaining({
         title: 'Seu novo link do amigo oculto',
         actionUrl: `/amigo-oculto/${fresh.token}`,
+      }),
+    );
+  });
+
+  it('"Reabrir" opens it again with the settings as they are, and tells who is in', async () => {
+    const cancelled = {
+      ...event,
+      secretSanta: { enabled: true, giftOptions: true, cancelledAt: '2026-11-28T10:00:00.000Z' },
+    };
+    await service.reopen(cancelled, ['jessica-uid', 'jessica-uid', 'luiz-uid']);
+    expect(gateway.updateDoc).toHaveBeenCalledWith('events/evt-1', {
+      secretSanta: { enabled: true, giftOptions: true },
+      updatedAt: expect.any(String),
+    });
+    const told = gateway.setDoc.mock.calls.map(([path]) => path as string);
+    expect(told).toEqual([
+      'users/jessica-uid/notifications/secret-santa_evt-1',
+      'users/luiz-uid/notifications/secret-santa_evt-1',
+    ]);
+    expect(gateway.setDoc).toHaveBeenCalledWith(
+      'users/luiz-uid/notifications/secret-santa_evt-1',
+      expect.objectContaining({ title: 'Amigo oculto aberto de novo', actionUrl: '/evento/evt-1' }),
+    );
+  });
+
+  it('drawing again and cancelling tell everyone with an account, replacing the notice', async () => {
+    const first = await service.draw(event, people, null, { p1: 'jessica-uid' });
+    gateway.setDoc.mockClear();
+    const again = await service.draw(event, people, first, { p1: 'jessica-uid' });
+    const link = again.links.find((l) => l.participantId === 'p1')!;
+    expect(gateway.setDoc).toHaveBeenCalledWith(
+      'users/jessica-uid/notifications/secret-santa_evt-1',
+      expect.objectContaining({
+        title: 'Amigo oculto sorteado de novo',
+        actionUrl: `/amigo-oculto/${link.token}`,
+      }),
+    );
+
+    gateway.setDoc.mockClear();
+    await service.cancel({ ...event, secretSanta: { enabled: true, giftOptions: false } }, again);
+    expect(gateway.setDoc).toHaveBeenCalledWith(
+      'users/jessica-uid/notifications/secret-santa_evt-1',
+      expect.objectContaining({
+        title: 'Amigo oculto cancelado',
+        actionLabel: 'Ver evento',
+        actionUrl: '/evento/evt-1',
       }),
     );
   });

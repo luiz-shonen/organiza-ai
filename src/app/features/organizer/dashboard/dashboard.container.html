@@ -118,7 +118,7 @@
                 >
                   <span class="dashboard__progress-title">
                     <org-icon name="group" color="var(--org-success)" />
-                    Convidados confirmados
+                    Pessoas confirmadas
                   </span>
                   <span class="dashboard__progress-count">{{ card.stats.guests }}</span>
                 </div>
@@ -127,11 +127,11 @@
                 <org-expansion-panel eventCardBody heading="Progresso" icon="group">
                   <span orgExpansionSummary>
                     {{ card.stats.guests }}
-                    {{ card.stats.guests === 1 ? 'confirmado' : 'confirmados' }}
+                    {{ card.stats.guests === 1 ? 'pessoa' : 'pessoas' }}
                   </span>
                   <dl class="dashboard__stats">
                     <div class="dashboard__stat">
-                      <dt>Convidados confirmados</dt>
+                      <dt>Pessoas confirmadas</dt>
                       <dd>{{ card.stats.guests }}</dd>
                     </div>
                     <div class="dashboard__stat" data-testid="dashboard-items-stat">

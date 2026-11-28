@@ -71,7 +71,9 @@ test.describe('Meus eventos', () => {
     const card = page.getByTestId('organizer-event-card').first();
     const line = card.getByTestId('dashboard-progress-line');
     await expect(line).toBeVisible();
-    await expect(line).toContainText('Convidados confirmados');
+    await expect(line).toContainText('Pessoas confirmadas');
+    // No one answered yet: the organizer goes, so it counts one.
+    await expect(line).toContainText('1');
     await expect(card.getByText('Progresso')).toHaveCount(0);
     await expect(card.getByText('Itens completos')).toHaveCount(0);
     await card.screenshot({ path: 'e2e/screenshots/dashboard-progress-line.png' });

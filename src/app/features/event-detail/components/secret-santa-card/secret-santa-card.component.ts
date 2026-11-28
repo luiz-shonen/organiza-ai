@@ -6,11 +6,14 @@ import {
 } from '../../../../core/models';
 import { secretSantaDrawDeadline } from '../../../../core/utils';
 import {
+  SecretSantaStepsComponent,
+  secretSantaSteps,
+} from '../secret-santa-steps/secret-santa-steps.component';
+import {
   OrgBadgeComponent,
   OrgBannerComponent,
   OrgButtonComponent,
   OrgCardHeaderComponent,
-  OrgCopyButtonComponent,
   OrgSurfaceComponent,
   OrgToggleComponent,
 } from '../../../../shared/ui';
@@ -47,11 +50,11 @@ export function linkStatus(openedAt: string | null): string {
   selector: 'app-secret-santa-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SecretSantaStepsComponent,
     OrgBadgeComponent,
     OrgBannerComponent,
     OrgButtonComponent,
     OrgCardHeaderComponent,
-    OrgCopyButtonComponent,
     OrgSurfaceComponent,
     OrgToggleComponent,
   ],
@@ -68,6 +71,24 @@ export class SecretSantaCardComponent {
   public readonly rules = input<string | null>(null);
   /** When the latest draw happened (ISO); null before the first one. */
   public readonly drawnAt = input<string | null>(null);
+  /** Cancelled ("Cancelar amigo oculto"): only the status and "Reabrir amigo oculto" remain. */
+  public readonly cancelledAt = input<string | null>(null);
+  /** The swap's day (`YYYY-MM-DD`), optional: the last of the steps. */
+  public readonly swapDate = input<string | null>(null);
+  /** Guests may still join or leave on their own (open, not drawn, the draw day not come). */
+  public readonly signUpsOpen = input(false);
+  /** Where it stands, as the guests see it: sign-ups, the draw, the swap. */
+  protected readonly steps = computed(() =>
+    secretSantaSteps({
+      signUpsOpen: this.signUpsOpen(),
+      drawDate: this.drawDate(),
+      drawnAt: this.drawnAt(),
+      swapDate: this.swapDate(),
+    }),
+  );
+  /** "Reabrir amigo oculto": open again, then its settings in the editor. */
+  public readonly reopen = output<void>();
+  public readonly reopening = input(false);
   public readonly links = input<readonly SecretSantaShareLink[]>([]);
   /** Someone was added or removed after the draw. */
   public readonly outdated = input(false);
@@ -75,13 +96,8 @@ export class SecretSantaCardComponent {
   /** The draw day chosen for the event (`YYYY-MM-DD`): drawing waits for it. */
   public readonly drawDate = input<string | null>(null);
   public readonly draw = output<void>();
-  public readonly send = output<SecretSantaShareLink>();
-  /** The organizer opens their own link (it opens once, like anyone's). */
-  public readonly openOwn = output<SecretSantaShareLink>();
-  /** A new link for one person (the old one stops working), e.g. after they opened it. */
-  public readonly resend = output<SecretSantaShareLink>();
-  /** Participant whose new link is being created. */
-  public readonly resendingId = input<string | null>(null);
+  /** "Cancelar amigo oculto": the draw is undone and the amigo oculto turned off (the page asks first). */
+  public readonly cancelDraw = output<void>();
   public readonly editParticipants = output<void>();
   /** "Participantes" opens the editor, which is closed once the event has happened. */
   public readonly canEditParticipants = input(true);
@@ -97,12 +113,16 @@ export class SecretSantaCardComponent {
   /** The entry being merged or marked, while it saves. */
   public readonly busyDuplicateId = input<string | null>(null);
 
-  protected readonly linkStatus = linkStatus;
   protected readonly openedCount = computed(() => this.links().filter((l) => l.openedAt).length);
   protected readonly canDraw = computed(
     () => this.participants().length >= SECRET_SANTA_MIN_PARTICIPANTS,
   );
   /** "20 de dezembro" while the draw day has not come; '' once drawing is allowed. */
+  /** The draw day came: the sign-ups closed by themselves, whatever the switch said. */
+  protected readonly drawDayReached = computed(() => {
+    const day = secretSantaDrawDeadline(this.drawDate());
+    return !!day && Date.now() >= day.getTime();
+  });
   protected readonly drawOpensLabel = computed(() => {
     const opens = secretSantaDrawDeadline(this.drawDate());
     if (!opens || Date.now() >= opens.getTime()) return '';
@@ -136,6 +156,12 @@ export class SecretSantaCardComponent {
     return joined === 1 ? '1 entrou pelo convite' : `${joined} entraram pelo convite`;
   });
   protected readonly joinedCount = computed(() => this.participants().length);
+  protected readonly cancelledLabel = computed(() => {
+    const date = new Date(this.cancelledAt() ?? '');
+    if (isNaN(date.getTime())) return 'Amigo oculto cancelado.';
+    const day = date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+    return `Amigo oculto cancelado em ${day}. Quem participa e as ideias de presente estão guardados.`;
+  });
   protected readonly drawnLabel = computed(() => {
     const iso = this.drawnAt();
     const date = new Date(iso ?? '');

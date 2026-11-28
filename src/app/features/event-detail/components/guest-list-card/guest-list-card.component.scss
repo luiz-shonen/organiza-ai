@@ -51,6 +51,19 @@
   display: flex;
   gap: var(--org-space-sm);
   min-block-size: calc(var(--org-touch) + var(--org-space-sm));
+
+  // The same room on both sides as a family that opens (its title and arrow, below).
+  padding-inline: var(--org-space-sm);
+}
+
+// A family that opens: the face a little in from the edge, like the rows that do not. Spelled
+// out in full: the plain panel's own rule (no room on the left) is otherwise the stronger one.
+.guest-list__households
+  .guest-list__household
+  ::ng-deep
+  .org-expansion-panel.org-expansion-panel--plain
+  .org-expansion-panel__header {
+  padding-inline: var(--org-space-sm);
 }
 
 .guest-list__row-name {
@@ -61,8 +74,13 @@
   overflow-wrap: anywhere;
 }
 
-.guest-list__row .guest-list__count {
+.guest-list__row .guest-list__count,
+.guest-list__row .guest-list__manual-actions {
   margin-inline-start: auto;
+}
+
+.guest-list__row .guest-list__count + .guest-list__manual-actions {
+  margin-inline-start: 0;
 }
 
 // Beside the guest's name in the panel title, quieter than it.
@@ -81,11 +99,13 @@
 
 .guest-list__role {
   align-items: center;
-  background: var(--org-secondary-container);
+
+  // Solid, like the owner's crown: a tinted container fades into the avatar in dark mode.
+  background: var(--org-secondary);
   block-size: 22px;
   border: 2px solid var(--org-surface);
   border-radius: var(--org-radius-circle);
-  color: var(--org-on-secondary-container);
+  color: var(--org-on-secondary);
   display: flex;
   inline-size: 22px;
   inset-block-end: -4px;
@@ -97,6 +117,16 @@
     outline: 2px solid var(--org-primary);
     outline-offset: 2px;
   }
+}
+
+// The handshake fills its box edge to edge: a size smaller keeps it whole inside the ring.
+// An even size (14px in the 18px inside the ring) sits on whole pixels, centred like the crown.
+.guest-list__role ::ng-deep .org-icon {
+  display: block;
+  font-size: var(--org-font-size-sm);
+  block-size: 14px;
+  inline-size: 14px;
+  line-height: var(--org-line-height-none);
 }
 
 .guest-list__crown {
@@ -111,19 +141,13 @@
 }
 
 // How many go, as a green pill on the right.
-// Name and phone side by side; on a phone the phone goes under the name, never cutting it.
+// The phone under the name, quieter, on any screen: the name never shares its line.
 .guest-list__who {
-  align-items: baseline;
-  column-gap: var(--org-space-sm);
+  align-items: flex-start;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   min-inline-size: 0;
   white-space: normal;
-
-  @media (width < 600px) {
-    flex-direction: column;
-    gap: 0;
-  }
 }
 
 .guest-list__count {
@@ -387,12 +411,22 @@
 }
 
 // Editar / Remover for someone added by hand, at the end of their panel, lined up with the name.
-.guest-list__manual-actions {
-  display: flex;
-  flex-wrap: wrap;
+// The end of a family's title: how many go, then "Mais opções" for someone added by hand.
+.guest-list__end {
+  align-items: center;
+  display: inline-flex;
   gap: var(--org-space-xs);
-  justify-content: flex-end;
-  padding-block-start: var(--org-space-xs);
+
+  // Material clips the title row to its content: the ⋮ button grows a little on hover (48px
+  // to ~50px), so room above and below keeps its round highlight whole.
+  margin-block: 4px;
+}
+
+.guest-list__manual-actions {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: var(--org-space-2xs);
 }
 
 .guest-list__sheet-title {
@@ -405,4 +439,10 @@
   color: var(--org-on-surface-variant);
   font-size: var(--org-font-size-sm);
   margin: 0 0 var(--org-space-md);
+}
+
+// In a panel's title the mark on the avatar's corner sticks out 4px below the photo, and
+// Material clips the title row to its content: room above and below keeps it whole.
+.guest-list__household org-expansion-panel .guest-list__avatar-wrap {
+  margin-block: 4px;
 }

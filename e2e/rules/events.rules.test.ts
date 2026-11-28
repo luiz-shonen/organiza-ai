@@ -222,6 +222,24 @@ describe('events collection Firestore rules contract', () => {
     await assertSucceeds(batch.commit());
   });
 
+  it('lets a guest invited by account (picked by name) join, whatever their e-mail', async () => {
+    await seed('events/e', ownedEvent);
+    await seed('events/e/invitations/guest-uid', { invitedUid: 'guest-uid', invitedEmail: '' });
+    const invited = accountDb('guest-uid', 'qualquer@test.com');
+    const stranger = accountDb('stranger-uid', 'stranger@test.com');
+
+    await assertFails(
+      updateDoc(doc(stranger, 'events/e'), { collaborators: arrayUnion('stranger-uid') }),
+    );
+    const batch = writeBatch(invited);
+    batch.update(doc(invited, 'events/e'), {
+      collaborators: arrayUnion('guest-uid'),
+      updatedAt: '2026-11-28T00:00:00.000Z',
+    });
+    batch.delete(doc(invited, 'events/e/invitations/guest-uid'));
+    await assertSucceeds(batch.commit());
+  });
+
   it('lets the owner invite and the collaborators manage items', async () => {
     await seed('events/e', { ...ownedEvent, collaborators: ['collab-uid'] });
     const owner = accountDb('owner-uid', 'owner@test.com');

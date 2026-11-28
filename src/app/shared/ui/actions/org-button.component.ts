@@ -11,7 +11,8 @@ export type OrgButtonVariant =
   | 'text'
   | 'tonal'
   | 'attention'
-  | 'danger-text';
+  | 'danger-text'
+  | 'warning-text';
 export type OrgButtonType = 'button' | 'submit' | 'reset';
 
 const VALID_BUTTON_VARIANTS: ReadonlySet<OrgButtonVariant> = new Set([
@@ -22,6 +23,7 @@ const VALID_BUTTON_VARIANTS: ReadonlySet<OrgButtonVariant> = new Set([
   'tonal',
   'attention',
   'danger-text',
+  'warning-text',
 ]);
 
 function normalizeVariant(value: unknown): OrgButtonVariant {

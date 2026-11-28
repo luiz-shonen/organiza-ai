@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import {
   approvalNotificationId,
   collaborationNotificationId,
+  collaboratorRemovedNotificationId,
   eventStatusNotificationId,
   presenceNotificationId,
   type AppNotification,
@@ -113,6 +114,18 @@ export class PeopleNoticesService {
     });
   }
 
+  /** Someone invited to help organise said no: who organizes hears it. */
+  async collaborationDeclined(eventId: string, name: string): Promise<void> {
+    const actor = this.auth.currentUser()?.uid;
+    if (!actor) return;
+    const who = clean(name, 80) || 'Quem você convidou';
+    await this.toOrganizers(eventId, collaborationNotificationId(eventId, actor), 'collaboration', {
+      title: `${who} recusou o convite para colaborar`,
+      body: 'Não vai ajudar a organizar o evento.',
+      actionLabel: 'Ver evento',
+    });
+  }
+
   /** An organizer let the guest's presence in. */
   async approved(event: Pick<PartyEvent, 'id' | 'title'>, guestUid: string): Promise<void> {
     const actor = this.auth.currentUser()?.uid;
@@ -166,9 +179,28 @@ export class PeopleNoticesService {
     );
   }
 
+  /** The owner took a collaborator out of who organizes: they hear it, in the bell and the phone. */
+  async collaboratorRemoved(event: Pick<PartyEvent, 'id' | 'title'>, uid: string): Promise<void> {
+    const actor = this.auth.currentUser()?.uid;
+    if (!actor || !uid || uid === actor) return;
+    const title = clean(event.title, 120);
+    await this.send(uid, {
+      id: collaboratorRemovedNotificationId(event.id),
+      kind: 'collaborator-removed',
+      eventId: event.id,
+      title: 'Você saiu da organização',
+      body: `${title ? `${title} · ` : ''}Quem organiza tirou você da equipe. Você não edita mais o evento.`,
+      actionLabel: 'Ver evento',
+      actionUrl: `/evento/${event.id}`,
+      createdAt: new Date().toISOString(),
+      actorUid: actor,
+    });
+  }
+
   /** An invite to help organise was sent: the invited person's phones hear it too. */
-  collaboratorInvited(eventId: string, email: string): void {
-    this.push.notify(`events/${eventId}/invitations/${email.toLowerCase().trim()}`);
+  collaboratorInvited(eventId: string, invitationId: string): void {
+    const id = invitationId.includes('@') ? invitationId.toLowerCase().trim() : invitationId;
+    this.push.notify(`events/${eventId}/invitations/${id}`);
   }
 
   /** The amigo oculto notice the owner wrote in a participant's bell. */

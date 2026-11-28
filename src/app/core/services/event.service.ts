@@ -209,19 +209,30 @@ export class EventService {
     await this.gateway.deleteDoc(`${this.collectionName}/${eventId}`);
   }
 
-  async inviteCollaborator(
-    eventId: string,
-    email: string,
-    eventTitle?: string,
-    invitedBy?: string,
-  ): Promise<void> {
+  async inviteCollaborator(eventId: string, email: string, invitedBy?: string): Promise<void> {
     const normalizedEmail = email.toLowerCase().trim();
+    // Only ids: the event's title and who invites are read by reference when shown.
     await this.gateway.setDoc(`${this.collectionName}/${eventId}/invitations/${normalizedEmail}`, {
       id: normalizedEmail,
       eventId,
-      eventTitle: eventTitle ?? '',
       invitedEmail: normalizedEmail,
       // The bell shows who invites by this uid, from their profile.
+      invitedBy: invitedBy ?? '',
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * "Convidar colaboradores" by name: the owner picks a guest who confirmed (by account). The
+   * invite is kept under that account (`invitations/{uid}`); it shows in their bell and is
+   * claimed on accepting, whatever e-mail they sign in with.
+   */
+  async invitePersonToCollaborate(eventId: string, uid: string, invitedBy?: string): Promise<void> {
+    await this.gateway.setDoc(`${this.collectionName}/${eventId}/invitations/${uid}`, {
+      id: uid,
+      eventId,
+      invitedEmail: '',
+      invitedUid: uid,
       invitedBy: invitedBy ?? '',
       createdAt: new Date().toISOString(),
     });
@@ -259,11 +270,21 @@ export class EventService {
     await this.gateway.deleteDoc(this.collaboratorPath(eventId, uid)).catch(() => undefined);
   }
 
-  async removeCollaborator(eventId: string, collaboratorUid: string): Promise<void> {
+  /**
+   * The owner takes a collaborator out. `tell` runs once they are out and before their record
+   * (`collaborators/{uid}`) goes: the rules let the owner write the "removed" notice only then.
+   * A notice that fails never undoes the removal.
+   */
+  async removeCollaborator(
+    eventId: string,
+    collaboratorUid: string,
+    tell?: () => Promise<void>,
+  ): Promise<void> {
     await this.gateway.updateDoc(`${this.collectionName}/${eventId}`, {
       collaborators: this.gateway.arrayRemove(collaboratorUid),
       updatedAt: new Date().toISOString(),
     });
+    await tell?.().catch((err) => console.warn('Aviso não enviado', err));
     // Then their saved e-mail, apart: removing must never fail on that record.
     await this.gateway
       .deleteDoc(this.collaboratorPath(eventId, collaboratorUid))
@@ -282,6 +303,7 @@ export class EventService {
             eventId: (d['eventId'] as string) ?? eventId,
             eventTitle: (d['eventTitle'] as string) ?? '',
             invitedEmail: (d['invitedEmail'] as string) ?? d.id,
+            invitedUid: (d['invitedUid'] as string) || undefined,
             invitedBy: (d['invitedBy'] as string) ?? '',
             createdAt: (d['createdAt'] as string) ?? '',
           })),
@@ -289,38 +311,71 @@ export class EventService {
       );
   }
 
-  /** The invites to help organise sent to this e-mail and not answered yet. */
-  async invitationsFor(email: string): Promise<EventInvitation[]> {
-    const normalizedEmail = email.toLowerCase().trim();
-    if (!normalizedEmail) return [];
-    const docs = await this.gateway.getCollectionGroupDocs<Partial<EventInvitation>>(
+  /** The invites sent to one e-mail or one account, in any event, live: each change emits. */
+  invitationsChanges(field: 'invitedEmail' | 'invitedUid', value: string): Observable<unknown[]> {
+    return this.gateway.collectionGroupSnapshot(
       'invitations',
-      this.gateway.where('invitedEmail', '==', normalizedEmail),
+      this.gateway.where(field, '==', value),
     );
-    const invites = docs
-      .filter((d) => d.eventId && (d.invitedEmail ?? d.id) === normalizedEmail)
+  }
+
+  /**
+   * The invites to help organise that this person has not answered: sent to their e-mail, or
+   * to their account (picked by name among the guests).
+   */
+  async invitationsFor(email: string, uid = ''): Promise<EventInvitation[]> {
+    const normalizedEmail = email.toLowerCase().trim();
+    if (!normalizedEmail && !uid) return [];
+    const [byEmail, byAccount] = await Promise.all([
+      normalizedEmail
+        ? this.gateway.getCollectionGroupDocs<Partial<EventInvitation>>(
+            'invitations',
+            this.gateway.where('invitedEmail', '==', normalizedEmail),
+          )
+        : [],
+      uid
+        ? this.gateway
+            .getCollectionGroupDocs<Partial<EventInvitation>>(
+              'invitations',
+              this.gateway.where('invitedUid', '==', uid),
+            )
+            // Before the index exists the e-mail invites still show.
+            .catch(() => [])
+        : [],
+    ]);
+    const seen = new Set<string>();
+    const invites = [...byEmail, ...byAccount]
+      .filter(
+        (d) =>
+          d.eventId &&
+          ((normalizedEmail && (d.invitedEmail || d.id) === normalizedEmail) ||
+            (uid && d.invitedUid === uid)),
+      )
+      // One invite per event: by e-mail and by account to the same event count once.
+      .filter((d) => !seen.has(d.eventId!) && !!seen.add(d.eventId!))
       .map((d) => ({
         id: d.id,
         eventId: d.eventId ?? '',
         eventTitle: d.eventTitle ?? '',
-        invitedEmail: d.invitedEmail ?? d.id,
+        invitedEmail: d.invitedEmail ?? '',
+        invitedUid: d.invitedUid || undefined,
         invitedBy: d.invitedBy ?? '',
         invitedByName: d.invitedByName ?? '',
         invitedByPhoto: d.invitedByPhoto ?? null,
         createdAt: d.createdAt ?? '',
       }));
-    // Who invites, by account: their profile now. Invites saved without the inviter's uid name
-    // the event's organizer; the name an older invite stored is the last fallback.
+    // The event now (its title; its organizer, for invites saved without the inviter's uid), and
+    // who invites by account, from their profile. What an older invite stored is the fallback.
     const owners = await Promise.all(
-      invites.map(async (invite) => {
-        if (isUid(invite.invitedBy)) return null;
-        return this.gateway
+      invites.map((invite) =>
+        this.gateway
           .getDoc<{
+            title?: string;
             createdBy?: string;
             creatorName?: string;
           }>(`${this.collectionName}/${invite.eventId}`)
-          .catch(() => null);
-      }),
+          .catch(() => null),
+      ),
     );
     const inviters = invites.map(
       (invite, i) => (isUid(invite.invitedBy) ? invite.invitedBy : owners[i]?.createdBy) || '',
@@ -331,6 +386,7 @@ export class EventService {
       const profile = inviter ? profiles[inviter] : undefined;
       return {
         ...invite,
+        eventTitle: owners[i]?.title || invite.eventTitle,
         invitedBy: inviter,
         invitedByName: profile?.name || invite.invitedByName || owners[i]?.creatorName || '',
         invitedByPhoto: profile ? profile.photoURL : invite.invitedByPhoto,
@@ -338,16 +394,29 @@ export class EventService {
     });
   }
 
-  /** "Aceitar": the invited account joins the event as a collaborator; the invite goes. */
-  async acceptInvitation(eventId: string, email: string, uid: string): Promise<void> {
+  /**
+   * "Aceitar": the invited account joins the event as a collaborator; the invite goes.
+   * `invitationId` is the invite's document (the e-mail or the account it was sent to);
+   * `email` is the one the person signed in with, shown to the organizers.
+   */
+  async acceptInvitation(
+    eventId: string,
+    invitationId: string,
+    uid: string,
+    email = invitationId,
+  ): Promise<void> {
     const normalizedEmail = email.toLowerCase().trim();
     await this.gateway.runBatch((batch) => {
       batch.update(`${this.collectionName}/${eventId}`, {
         collaborators: this.gateway.arrayUnion(uid),
         updatedAt: new Date().toISOString(),
       });
-      batch.delete(`${this.collectionName}/${eventId}/invitations/${normalizedEmail}`);
+      batch.delete(this.invitationPath(eventId, invitationId));
     });
+    if (!normalizedEmail.includes('@')) {
+      await this.contacts.grantToCollaborator(eventId, uid).catch(() => undefined);
+      return;
+    }
     // Then, apart, the e-mail the organizers see in their list.
     await this.gateway
       .setDoc(this.collaboratorPath(eventId, uid), {
@@ -360,11 +429,14 @@ export class EventService {
   }
 
   /** "Recusar": the invite is gone and nothing changes on the event. */
-  async declineInvitation(eventId: string, email: string): Promise<void> {
-    const normalizedEmail = email.toLowerCase().trim();
-    await this.gateway.deleteDoc(
-      `${this.collectionName}/${eventId}/invitations/${normalizedEmail}`,
-    );
+  async declineInvitation(eventId: string, invitationId: string): Promise<void> {
+    await this.gateway.deleteDoc(this.invitationPath(eventId, invitationId));
+  }
+
+  /** An invite's document: by e-mail (lower case) or by account id. */
+  private invitationPath(eventId: string, invitationId: string): string {
+    const id = invitationId.includes('@') ? invitationId.toLowerCase().trim() : invitationId;
+    return `${this.collectionName}/${eventId}/invitations/${id}`;
   }
 
   private collaboratorPath(eventId: string, uid: string): string {
@@ -408,12 +480,9 @@ export class EventService {
       );
   }
 
-  /** The owner withdraws an e-mail invite that was not accepted yet. */
-  async cancelInvitation(eventId: string, email: string): Promise<void> {
-    const normalizedEmail = email.toLowerCase().trim();
-    await this.gateway.deleteDoc(
-      `${this.collectionName}/${eventId}/invitations/${normalizedEmail}`,
-    );
+  /** The owner withdraws an invite (by e-mail or by account) that was not accepted yet. */
+  async cancelInvitation(eventId: string, invitationId: string): Promise<void> {
+    await this.gateway.deleteDoc(this.invitationPath(eventId, invitationId));
   }
 
   async getEventById(eventId: string): Promise<PartyEvent | null> {

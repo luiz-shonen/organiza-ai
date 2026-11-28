@@ -1,11 +1,13 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { combineLatest, firstValueFrom, map, type Subscription } from 'rxjs';
-import type { PartyEvent } from '../../../core/models';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { combineLatest, firstValueFrom, map, of, switchMap, type Subscription } from 'rxjs';
+import type { EventInvitation, Guest, PartyEvent } from '../../../core/models';
 import {
   AuthService,
   DrawerService,
   EventService,
+  GuestService,
   PeopleNoticesService,
+  PublicProfileService,
   UserService,
 } from '../../../core/services';
 import { explainError } from '../../../core/utils/error.utils';
@@ -17,10 +19,10 @@ interface CollaboratorRow {
 }
 
 /**
- * "Colaboradores": the drawer where the owner invites someone by e-mail to help organise the
- * event. The e-mail shows at once under "Convites pendentes" (and can be withdrawn); when that
- * person signs in, the invite becomes a collaborator, listed by e-mail under "Colaboradores
- * ativos". The drawer follows all of it live while open. Opened from the editor and the event page.
+ * "Colaboradores": the drawer where the owner invites, by name, one of the guests who confirmed
+ * with an account to help organise the event. The name shows at once under "Convites pendentes"
+ * (and can be withdrawn); when that person accepts, they are listed under "Colaboradores ativos".
+ * The drawer follows all of it live while open. Opened from the editor and the event page.
  */
 @Injectable({ providedIn: 'root' })
 export class CollaboratorsManagerService {
@@ -29,6 +31,8 @@ export class CollaboratorsManagerService {
   private readonly userService = inject(UserService);
   private readonly authService = inject(AuthService);
   private readonly peopleNotices = inject(PeopleNoticesService);
+  private readonly guestService = inject(GuestService);
+  private readonly profiles = inject(PublicProfileService);
   private readonly feedback = inject(FeedbackService);
   private readonly dialogs = inject(OrgDialogService);
 
@@ -36,13 +40,39 @@ export class CollaboratorsManagerService {
     if (!event.id) return;
     const eventId = event.id;
     const collaborators = signal<readonly CollaboratorRow[]>([]);
-    const pendingInvites = signal<readonly string[]>([]);
+    const invitations = signal<readonly EventInvitation[]>([]);
+    /** The guests who confirmed with an account, by uid, with the name their profile shows. */
+    const confirmed = signal<readonly { uid: string; name: string }[]>([]);
+    const ownerUid = signal('');
     const names = new Map<string, string>();
+    const nameOf = (uid: string) =>
+      confirmed().find((person) => person.uid === uid)?.name || names.get(uid) || 'Convidado(a)';
+    const pendingInvites = computed(() =>
+      invitations().map((invite) => ({
+        id: invite.id,
+        label: invite.invitedUid ? nameOf(invite.invitedUid) : invite.invitedEmail || invite.id,
+      })),
+    );
+    const candidates = computed(() => {
+      const taken = new Set([
+        ownerUid(),
+        ...collaborators().map((c) => c.id),
+        ...invitations().map((invite) => invite.invitedUid ?? ''),
+      ]);
+      return confirmed()
+        .filter((person) => !taken.has(person.uid))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    });
 
     const live: Subscription[] = [
       // Who collaborates (the event), each with the e-mail they saved on accepting the invite.
       combineLatest([
-        this.eventService.getEvent(eventId).pipe(map((ev) => ev?.collaborators ?? [])),
+        this.eventService.getEvent(eventId).pipe(
+          map((ev) => {
+            ownerUid.set(ev?.createdBy ?? '');
+            return ev?.collaborators ?? [];
+          }),
+        ),
         this.eventService.collaboratorEmails$(eventId),
       ]).subscribe({
         next: ([ids, emails]) => {
@@ -66,31 +96,49 @@ export class CollaboratorsManagerService {
         error: () => undefined,
       }),
       this.eventService.listPendingInvitations(eventId).subscribe({
-        next: (invites) => pendingInvites.set(invites.map((invite) => invite.invitedEmail)),
+        next: (invites) => invitations.set(invites),
         error: () => undefined,
       }),
+      // Who may be invited: the guests who confirmed with an account, named by their profile.
+      this.guestService
+        .listGuests(eventId)
+        .pipe(
+          map((guests) => confirmedAccounts(guests)),
+          switchMap((guests) =>
+            guests.length
+              ? this.profiles.profilesOf$(guests.map((guest) => guest.uid)).pipe(
+                  map((found) =>
+                    guests.map((guest) => ({
+                      uid: guest.uid,
+                      name: found[guest.uid]?.name || guest.name || 'Convidado(a)',
+                    })),
+                  ),
+                )
+              : of([]),
+          ),
+        )
+        .subscribe({ next: (people) => confirmed.set(people), error: () => undefined }),
     ];
 
     this.drawerService.open({
       kind: 'collaborator',
-      data: { collaborators, pendingInvites },
+      data: { collaborators, pendingInvites, candidates },
       onClose: () => live.forEach((sub) => sub.unsubscribe()),
       onAction: async (action) => {
         if (action.action === 'invite') {
-          if (pendingInvites().includes(action.email)) {
-            this.feedback.success(`${action.email} já está em Convites pendentes`);
+          if (invitations().some((invite) => invite.invitedUid === action.uid)) {
+            this.feedback.success(`${action.name} já está em Convites pendentes`);
             return;
           }
           try {
             // Who invites goes by account: the bell names them from their profile.
-            await this.eventService.inviteCollaborator(
+            await this.eventService.invitePersonToCollaborate(
               eventId,
-              action.email,
-              event.title,
+              action.uid,
               this.authService.currentUser()?.uid ?? '',
             );
-            this.peopleNotices.collaboratorInvited(eventId, action.email);
-            this.feedback.success(`Convite enviado para ${action.email}`);
+            this.peopleNotices.collaboratorInvited(eventId, action.uid);
+            this.feedback.success(`Convite enviado para ${action.name}`);
           } catch (error) {
             this.feedback.error(explainError('Não foi possível enviar o convite', error));
           }
@@ -98,8 +146,8 @@ export class CollaboratorsManagerService {
         }
         if (action.action === 'cancelInvite') {
           try {
-            await this.eventService.cancelInvitation(eventId, action.email);
-            this.feedback.success(`Convite para ${action.email} removido`);
+            await this.eventService.cancelInvitation(eventId, action.invitationId);
+            this.feedback.success(`Convite para ${action.label} removido`);
           } catch (error) {
             this.feedback.error(explainError('Não foi possível remover o convite', error));
           }
@@ -118,7 +166,11 @@ export class CollaboratorsManagerService {
         );
         if (!confirmed) return;
         try {
-          await this.eventService.removeCollaborator(eventId, action.collaboratorId);
+          // They hear it in the bell (and on the phone), right as they are out.
+          const removed = action.collaboratorId;
+          await this.eventService.removeCollaborator(eventId, removed, () =>
+            this.peopleNotices.collaboratorRemoved(event, removed),
+          );
           this.feedback.success('Colaborador removido');
         } catch (error) {
           this.feedback.error(explainError('Não foi possível remover o colaborador', error));
@@ -126,4 +178,13 @@ export class CollaboratorsManagerService {
       },
     });
   }
+}
+
+/** Each guest who confirmed with an account, once (their relatives have no account of their own). */
+function confirmedAccounts(guests: readonly Guest[]): { uid: string; name: string }[] {
+  const seen = new Set<string>();
+  return guests
+    .filter((guest): guest is Guest & { uid: string } => guest.isConfirmed && !!guest.uid)
+    .filter((guest) => !guest.primaryGuestId && !seen.has(guest.uid) && !!seen.add(guest.uid))
+    .map((guest) => ({ uid: guest.uid, name: guest.name }));
 }

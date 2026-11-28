@@ -10,7 +10,8 @@ export type AppNotificationKind =
   | 'presence'
   | 'collaboration'
   | 'approval'
-  | 'event-status';
+  | 'event-status'
+  | 'collaborator-removed';
 
 /**
  * A notification in the member's inbox (`users/{uid}/notifications/{id}`), shown at the top of
@@ -60,6 +61,11 @@ export function collaborationNotificationId(eventId: string, actorUid: string): 
 /** The guest's presence was let in. */
 export function approvalNotificationId(eventId: string): string {
   return `approval_${eventId}`;
+}
+
+/** The owner took the member out of who organizes the event: one per event. */
+export function collaboratorRemovedNotificationId(eventId: string): string {
+  return `collaborator-removed_${eventId}`;
 }
 
 /** The owner cancelled or reopened the event: one per event, the latest replaces the previous. */

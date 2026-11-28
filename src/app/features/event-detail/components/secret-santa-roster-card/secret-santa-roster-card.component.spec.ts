@@ -30,17 +30,71 @@ describe('SecretSantaRosterCardComponent', () => {
     expect(rules().textContent).toBe('Presente de R$ 80 a R$ 100.\n\nTroca na ceia.');
   });
 
-  it('lists everyone with their gift ideas folded, with no pencil for someone else', () => {
-    const toggle = el().querySelector(
-      '[data-testid="gift-options-list-toggle"] button, button[data-testid="gift-options-list-toggle"]',
-    ) as HTMLButtonElement;
-    expect(toggle.textContent).toContain('Ver 2 ideias de presente');
-    expect(el().textContent).not.toContain('Chinelo 39');
-    toggle.click();
-    fixture.detectChanges();
-    expect(el().textContent).toContain('Chinelo 39');
-    expect(el().textContent).toContain('Sem ideias de presente ainda');
+  it('lists everyone as the organizers see it: a row each, how many ideas, no pencil', () => {
+    const rows = el().querySelectorAll('[data-testid="secret-santa-roster-person"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('2 ideias');
+    // Tio Zé has nothing to open: just the row.
+    expect(rows[1].textContent).toContain('Sem ideias');
+    expect(rows[1].querySelector('org-expansion-panel')).toBeNull();
     expect(editButtons().length).toBe(0);
+  });
+
+  it('puts the guest own entry first, outlined as "você"', () => {
+    fixture.componentRef.setInput('selfId', 'p2');
+    fixture.detectChanges();
+    const first = el().querySelector('[data-testid="secret-santa-roster-person"]')!;
+    expect(first.textContent).toContain('Tio Zé');
+    expect(first.querySelector('[data-testid="secret-santa-roster-self"]')).not.toBeNull();
+  });
+
+  it('shows where it stands: sign-ups, the draw with its day, the swap; and "Ver" once drawn', () => {
+    const banner = () => el().querySelector('[data-testid="secret-santa-roster-banner"]')!;
+    fixture.componentRef.setInput('signUpsOpen', true);
+    fixture.componentRef.setInput('drawDate', '2026-12-20');
+    fixture.componentRef.setInput('swapDate', '2026-12-24');
+    fixture.detectChanges();
+    const steps = el().querySelector('[data-testid="secret-santa-steps"]')!.textContent!;
+    expect(steps).toContain('até 19/12');
+    expect(steps).toContain('20/12');
+    expect(steps).toContain('24/12');
+    expect(banner().textContent).toContain('Inscrições abertas até 19/12');
+
+    let opened = 0;
+    fixture.componentInstance.openReveal.subscribe(() => opened++);
+    fixture.componentRef.setInput('signUpsOpen', false);
+    fixture.componentRef.setInput('drawnAt', '2026-11-28T18:27:00.000Z');
+    fixture.componentRef.setInput('canReveal', true);
+    fixture.detectChanges();
+    expect(banner().textContent).toContain('Seu amigo oculto chegou!');
+    // The day is in the steps: the subtitle says only how many.
+    expect(el().textContent).not.toContain('Sorteio feito em');
+    expect(el().textContent).toContain('2 pessoas no sorteio');
+    // Done steps get a green check.
+    expect(el().querySelectorAll('.steps__check')).toHaveLength(2);
+    // Drawn: the sign-ups closed that day, whatever day had been planned.
+    expect(el().querySelector('[data-testid="secret-santa-steps"]')!.textContent).toContain(
+      'até 28/11',
+    );
+    (
+      el().querySelector(
+        '[data-testid="secret-santa-roster-reveal-btn"] button, button[data-testid="secret-santa-roster-reveal-btn"]',
+      ) as HTMLButtonElement
+    ).click();
+    expect(opened).toBe(1);
+
+    fixture.componentRef.setInput('cancelledAt', '2026-11-29T10:00:00.000Z');
+    fixture.detectChanges();
+    expect(banner().textContent).toContain('Amigo oculto cancelado');
+  });
+
+  it('shows the swap only when its day was set', () => {
+    const steps = () => el().querySelectorAll('[data-testid="secret-santa-steps"] li.steps__step');
+    expect(steps()).toHaveLength(2);
+    fixture.componentRef.setInput('swapDate', '2026-12-24');
+    fixture.detectChanges();
+    expect(steps()).toHaveLength(3);
+    expect(steps()[2].textContent).toContain('Troca');
   });
 
   it('puts a pencil on the guest own entries and opens the form to edit them', () => {

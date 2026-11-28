@@ -14,6 +14,16 @@ const mockCollabEvent = {
   collaborators: ['colaborador@organizaai.test'],
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
+  // Who may be invited: the guests who confirmed with an account.
+  guests: [
+    {
+      id: 'g-bia',
+      uid: 'bia-uid',
+      name: 'Bia Souza',
+      isConfirmed: true,
+      confirmedAt: new Date().toISOString(),
+    },
+  ],
 };
 
 test.describe('Collaborator Invitations and RBAC Controls', () => {
@@ -52,7 +62,7 @@ test.describe('Collaborator Invitations and RBAC Controls', () => {
     expect(eventDetailPage).toBeDefined();
   });
 
-  test('should allow entering collaborator email and triggering invite action', async ({
+  test('picks a confirmed guest by name and sends the invite', async ({
     page,
     sharePanel,
     eventEditorPage,
@@ -74,13 +84,15 @@ test.describe('Collaborator Invitations and RBAC Controls', () => {
     await expect(collaboratorDrawer).toHaveRole('region');
     await expect(collaboratorDrawer).toContainText(/Convidar colaboradores/i);
 
-    // Fill collaborator email input and submit
-    await expect(sharePanel.inviteEmailInput).toBeVisible();
-    await sharePanel.inviteEmailInput.fill('colaborador@organizaai.test');
+    // Type part of the name and pick the confirmed guest from the list.
+    await expect(sharePanel.inviteNameInput).toBeVisible();
+    await expect(sharePanel.sendInviteBtn).toBeDisabled();
+    await sharePanel.inviteNameInput.fill('bia');
+    await page.getByRole('option', { name: 'Bia Souza' }).click();
 
-    // Verify send button is enabled and trigger invite action
     await expect(sharePanel.sendInviteBtn).toBeEnabled();
     await sharePanel.sendInviteBtn.click();
+    await expect(collaboratorDrawer.getByTestId('pending-invite')).toContainText('Bia Souza');
   });
 
   test('should copy event invite link to clipboard', async ({

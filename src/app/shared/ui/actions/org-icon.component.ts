@@ -8,6 +8,7 @@ export type OrgIconName =
   | 'close'
   | 'cancel'
   | 'menu'
+  | 'more_vert'
   | 'account_circle'
   | 'group_add'
   | 'how_to_reg'
@@ -87,6 +88,7 @@ export const ORG_ICON_MAP: Readonly<Record<OrgIconName, string>> = {
   close: 'close',
   cancel: 'cancel',
   menu: 'menu',
+  more_vert: 'more_vert',
   account_circle: 'account_circle',
   group_add: 'group_add',
   how_to_reg: 'how_to_reg',

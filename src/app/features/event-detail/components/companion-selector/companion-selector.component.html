@@ -10,16 +10,54 @@
     @if (names().length) {
       <ul class="companion-selector__list" aria-label="Acompanhantes que você já levou">
         @for (name of names(); track name) {
-          <li>
-            <org-checkbox
-              [checked]="isSelected(name)"
-              [disabled]="!isSelected(name) && full()"
-              [ariaLabel]="'Levar ' + name"
-              (checkedChange)="onToggle(name)"
+          @if (editing() === name) {
+            <!-- Editing in place: Enter or ✓ keeps it, Esc leaves it as it was. -->
+            <li
+              class="companion-selector__editing"
+              (keydown.enter)="$event.preventDefault(); $event.stopPropagation(); saveEdit()"
+              (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); cancelEdit()"
             >
-              <span class="companion-selector__name">{{ name }}</span>
-            </org-checkbox>
-          </li>
+              <org-text-field
+                class="companion-selector__edit"
+                label="Nome do acompanhante"
+                testId="companion-edit-input"
+                [maxLength]="nameMaxLength"
+                [error]="editingError()"
+                [suffixAction]="true"
+                [value]="editingText()"
+                (valueChange)="setEditingText($event)"
+              >
+                <org-icon-button
+                  orgFieldSuffix
+                  icon="check"
+                  variant="primary"
+                  ariaLabel="Salvar nome"
+                  testId="companion-edit-save-btn"
+                  [gradient]="false"
+                  (pressed)="saveEdit()"
+                />
+              </org-text-field>
+            </li>
+          } @else {
+            <li class="companion-selector__row">
+              <org-checkbox
+                [checked]="isSelected(name)"
+                [disabled]="!isSelected(name) && full()"
+                [ariaLabel]="'Levar ' + name"
+                (checkedChange)="onToggle(name)"
+              >
+                <span class="companion-selector__name">{{ name }}</span>
+              </org-checkbox>
+              <org-icon-button
+                icon="edit"
+                testId="companion-edit-btn"
+                [ariaLabel]="'Editar o nome de ' + name"
+                [tooltip]="'Editar nome'"
+                [gradient]="false"
+                (pressed)="startEdit(name)"
+              />
+            </li>
+          }
         }
       </ul>
     } @else {

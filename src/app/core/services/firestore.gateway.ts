@@ -325,6 +325,36 @@ export class FirestoreGateway {
     });
   }
 
+  /** A collection group query, live (e.g. the invites sent to one person, in every event). */
+  collectionGroupSnapshot<T>(
+    collectionId: string,
+    ...queryConstraints: QueryConstraint[]
+  ): Observable<(T & { id: string; parentId?: string })[]> {
+    if (typeof window !== 'undefined' && window.__MOCK_DOCUMENTS__) {
+      return new Observable<(T & { id: string })[]>((subscriber) => {
+        subscriber.next([...(window.__MOCK_DOCUMENTS__![collectionId] || [])] as (T & {
+          id: string;
+        })[]);
+      });
+    }
+    return new Observable<(T & { id: string; parentId?: string })[]>((subscriber) => {
+      const groupRef = collectionGroup(this.firestore, collectionId);
+      const q = queryConstraints.length > 0 ? query(groupRef, ...queryConstraints) : groupRef;
+      return onSnapshot(
+        q,
+        (snap) =>
+          subscriber.next(
+            snap.docs.map((d) => ({
+              id: d.id,
+              parentId: d.ref.parent.parent?.id,
+              ...(d.data() as T),
+            })),
+          ),
+        (err) => subscriber.error(err),
+      );
+    });
+  }
+
   docSnapshot<T>(path: string): Observable<(T & { id: string }) | null> {
     if (typeof window !== 'undefined' && window.__MOCK_DOCUMENTS__) {
       return new Observable<(T & { id: string }) | null>((subscriber) => {

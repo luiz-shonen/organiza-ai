@@ -76,7 +76,6 @@ import {
   secretSantaDrawDeadline,
   rsvpSecretSantaEntryId,
   secretSantaRsvpId,
-  secretSantaNoticeBody,
   sortByName,
   removeClaimEntry,
   toggleBought,
@@ -118,7 +117,6 @@ import {
   SecretSantaCardComponent,
   type SecretSantaShareLink,
 } from './components/secret-santa-card/secret-santa-card.component';
-import { NotificationCardComponent } from '../../shared/components/notification-card/notification-card.component';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CollaboratorsManagerService } from '../organizer/event-editor/collaborators-manager.service';
@@ -129,11 +127,12 @@ import { KnownPeopleService } from '../../core/services/known-people.service';
 import type { KnownPerson } from '../../core/utils/known-people.utils';
 import {
   SecretSantaParticipantsComponent,
+  type SecretSantaLinkAction,
   type SecretSantaParticipantUpdate,
 } from '../organizer/event-editor/components/secret-santa-participants/secret-santa-participants.component';
+import { copyToClipboard } from '../../core/utils/sharing.utils';
 
 /** The owner's draw card made from their link (not an inbox notice: nothing to mark read). */
-const OWN_DRAW_NOTICE_ID = 'own-draw';
 
 @Component({
   selector: 'app-event-detail',
@@ -160,7 +159,6 @@ const OWN_DRAW_NOTICE_ID = 'own-draw';
     SharePanelComponent,
     EventOrnamentComponent,
     SecretSantaRosterCardComponent,
-    NotificationCardComponent,
   ],
   templateUrl: './event-detail.container.html',
   styleUrl: './event-detail.container.scss',
@@ -209,40 +207,28 @@ export class EventDetailContainer implements OnInit {
     onCleanup(() => sub.unsubscribe());
   });
 
-  /**
-   * The owner who takes part and has no notice of their own (a draw made before their entry was
-   * tied to their account): the same card, made from their link in the draw.
-   */
-  private readonly ownDrawNotice = computed<AppNotification | null>(() => {
-    const link = this.secretSantaLinks().find((l) => l.self);
-    const draw = this.secretSantaDraw();
-    if (!link || !draw) return null;
-    const title = this.event()?.title ?? '';
-    return {
-      id: OWN_DRAW_NOTICE_ID,
-      kind: 'secret-santa',
-      eventId: this.id(),
-      title: 'Sorteio do amigo oculto feito!',
-      body: link.notifiedInApp
-        ? secretSantaNoticeBody(title, false)
-        : `O sorteio do amigo oculto de ${title || 'o evento'} foi feito. Confira quem você ` +
-          'tirou: este link abre uma vez só, anote o nome (ou toque em "Novo link").',
-      actionLabel: 'Ver quem eu tirei',
-      actionUrl: new URL(link.url).pathname,
-      createdAt: draw.drawnAt,
-      readAt: null,
-    };
+  /** The guest's own secret link, from their notice: "Ver" on their amigo oculto card. */
+  protected readonly secretSantaRevealNotice = computed(() => {
+    const notice = this.secretSantaNotice();
+    return notice?.actionUrl.startsWith('/amigo-oculto/') ? notice : null;
   });
-  /** The draw card on the event page: the member's notice, or the owner's own link. */
-  protected readonly secretSantaNoticeShown = computed(
-    () => this.secretSantaNotice() ?? this.ownDrawNotice(),
-  );
+  protected openSecretSantaRevealNotice(): void {
+    const notice = this.secretSantaRevealNotice();
+    if (notice) this.openSecretSantaNotice(notice);
+  }
+  /** The guest's own entry in the roster (`rsvp_{uid}`). */
+  protected readonly secretSantaRosterSelfId = computed(() => {
+    const uid = this.memberUid();
+    return uid ? secretSantaRsvpId(uid) : null;
+  });
 
+  /**
+   * The amigo oculto has no card of its own on the event page: the guest opens their link from
+   * "Ver" on their amigo oculto card, the owner from the eye on their row.
+   */
   protected openSecretSantaNotice(notice: AppNotification): void {
     const uid = this.memberUid();
-    if (uid && notice.id !== OWN_DRAW_NOTICE_ID) {
-      this.inbox.markRead(uid, notice.id).catch(console.error);
-    }
+    if (uid) this.inbox.markRead(uid, notice.id).catch(console.error);
     void this.router.navigateByUrl(notice.actionUrl);
   }
 
@@ -334,10 +320,12 @@ export class EventDetailContainer implements OnInit {
       ...this.guests()
         .filter((guest) => !guest.primaryGuestId && !guest.addedBy && guest.uid)
         .map((guest) => guest.uid as string),
+      // The owner heads the list without an answer of their own.
+      this.event()?.createdBy ?? '',
       // Who takes part with an account: the secret links go to their phone.
       ...Object.values(this.secretSantaAccounts()),
     ];
-    const unique = [...new Set(uids)].sort();
+    const unique = [...new Set(uids.filter(Boolean))].sort();
     const key = unique.join(',');
     if (!key || key === this.guestPhonesLoadedFor) return;
     this.guestPhonesLoadedFor = key;
@@ -349,10 +337,32 @@ export class EventDetailContainer implements OnInit {
       })
       .catch(console.error);
   });
+  /**
+   * The organizer's own phone, from their profile: their row shows it like everyone else's,
+   * even when the contacts record has none (an older phone kept only on the profile).
+   */
+  private readonly ownPhone = signal<{ uid: string; phone: string } | null>(null);
+  private readonly loadOwnPhone = effect(() => {
+    const uid = this.memberUid();
+    if (!this.canEdit() || !uid || this.ownPhone()?.uid === uid) return;
+    untracked(() => {
+      void this.userService
+        .getProfile(uid)
+        .then((profile) => this.ownPhone.set({ uid, phone: profile?.phone ?? '' }))
+        .catch(() => undefined);
+    });
+  });
+  /** Every phone the organizers see in "Quem vai", by account. */
+  private readonly listPhones = computed<Readonly<Record<string, string>>>(() => {
+    const own = this.ownPhone();
+    const phones = this.guestPhones();
+    return own?.phone && !phones[own.uid] ? { ...phones, [own.uid]: own.phone } : phones;
+  });
+
   /** The guests, each named (and pictured) as their account's profile is now. */
   private readonly profiledGuests = computed(() => {
     const profiles = this.publicProfiles();
-    const phones = this.guestPhones();
+    const phones = this.listPhones();
     return this.guests().map((guest) => {
       const uid = !guest.primaryGuestId && guest.uid ? guest.uid : undefined;
       const profile = uid ? profiles[uid] : undefined;
@@ -372,6 +382,12 @@ export class EventDetailContainer implements OnInit {
   private profiledSantaName(id: string, name: string): string {
     const uid = /^rsvp_([^_]+)$/.exec(id)?.[1] ?? this.secretSantaAccounts()[id];
     return (uid && this.publicProfiles()[uid]?.name) || name;
+  }
+
+  /** The account's photo, from its public profile, for an entry of someone with an account. */
+  private profiledSantaPhoto(id: string): string | null {
+    const uid = /^rsvp_([^_]+)$/.exec(id)?.[1] ?? this.secretSantaAccounts()[id];
+    return (uid && this.publicProfiles()[uid]?.photoURL) || null;
   }
   /** "Não poderão ir", named as each account's profile is now. */
   protected readonly declinesView = computed(() => {
@@ -432,11 +448,13 @@ export class EventDetailContainer implements OnInit {
     const uid = event?.createdBy;
     if (!event || !uid || this.guests().some((g) => g.id === uid || g.uid === uid)) return null;
     const profile = this.publicProfiles()[uid];
+    const phone = this.listPhones()[uid];
     return {
       id: uid,
       uid,
       name: profile?.name || event.creatorName?.trim() || 'Quem organiza',
       ...(profile?.photoURL ? { photoUrl: profile.photoURL } : {}),
+      ...(phone ? { phone } : {}),
       isConfirmed: true,
       confirmedAt: event.createdAt ?? '',
     };
@@ -540,15 +558,20 @@ export class EventDetailContainer implements OnInit {
           const uid = /^rsvp_([^_]+)/.exec(entry.id)?.[1];
           return !uid || uid === me || !pending.has(uid);
         })
-        .map((entry) => ({ ...entry, name: this.profiledSantaName(entry.id, entry.name) })),
+        .map((entry) => ({
+          ...entry,
+          name: this.profiledSantaName(entry.id, entry.name),
+          photoUrl: this.profiledSantaPhoto(entry.id),
+        })),
     );
   });
-  /** The organizers' list, named the same way, A to Z. */
+  /** The organizers' list, named the same way (with the account's photo, as in "Confirmados"), A to Z. */
   protected readonly secretSantaParticipantsView = computed(() =>
     sortByName(
       this.secretSantaParticipants().map((p) => ({
         ...p,
         name: this.profiledSantaName(p.id, p.name),
+        photoUrl: this.profiledSantaPhoto(p.id),
       })),
     ),
   );
@@ -787,6 +810,10 @@ export class EventDetailContainer implements OnInit {
           : undefined);
       if (uid) accounts[participant.id] = uid;
     }
+    // The draw also knows who has an account (the link's uid): the same person in the one list.
+    for (const link of this.secretSantaDraw()?.links ?? []) {
+      if (link.uid && !accounts[link.participantId]) accounts[link.participantId] = link.uid;
+    }
     return accounts;
   });
   /** The same person twice: sure pairs are joined at once, doubtful ones go to the card. */
@@ -818,8 +845,9 @@ export class EventDetailContainer implements OnInit {
    * The list may still change: not drawn and the draw day not come. From then on it is locked
    * for everyone, organizers included; only drawing again is left.
    */
-  protected readonly secretSantaListOpen = computed(() =>
-    isSecretSantaOpen(this.event()?.secretSanta),
+  /** Open until the draw: `drawnAt` on the event, or the draw itself (older draws lack the date). */
+  protected readonly secretSantaListOpen = computed(
+    () => isSecretSantaOpen(this.event()?.secretSanta) && !this.secretSantaDraw(),
   );
 
   /**
@@ -989,6 +1017,13 @@ export class EventDetailContainer implements OnInit {
    */
   protected readonly organizerTopRow = computed(() => this.canEditEvent());
   protected readonly ownerTopRow = computed(() => this.isOwner() && this.canEditEvent());
+  /**
+   * A guest (not organizing): on a computer, "Quem vai" and the amigo oculto in the wide column,
+   * their answer and the event's Pix in the side one, as organizers have the share panel there.
+   */
+  protected readonly guestTopRow = computed(
+    () => !this.canEditEvent() && !this.isOwner() && !this.isCancelled(),
+  );
 
   /** Organizers edit the event only until it starts, and never while it is cancelled. */
   protected readonly canEditEvent = computed(
@@ -1208,12 +1243,116 @@ export class EventDetailContainer implements OnInit {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
-  /** A new link for one person, with the same person drawn; the old link stops working. */
-  /** The organizer's own link opens here, in the app: nothing to send to themself. */
-  protected onOpenOwnSecretSanta(link: SecretSantaShareLink): void {
-    void this.router.navigateByUrl(new URL(link.url).pathname);
+  /** What the organizer does with someone's link, from their row in the amigo oculto list. */
+  protected onSecretSantaLink({ action, link }: SecretSantaLinkAction): void {
+    if (action === 'open') this.onOpenOwnSecretSanta(link);
+    else if (action === 'send') this.onSendSecretSanta(link);
+    else if (action === 'resend') void this.onResendSecretSanta(link);
+    else void this.copySecretSantaLink(link);
   }
 
+  private async copySecretSantaLink(link: SecretSantaShareLink): Promise<void> {
+    if (await copyToClipboard(link.url)) this.feedback.success('Link copiado!');
+    else this.feedback.error('Não foi possível copiar o link.');
+  }
+
+  /**
+   * The organizer's own link opens here, in the app: nothing to send to themself. It is a link of
+   * their account (opens as often as they like); one from an older draw made without it is turned
+   * into one first, with the same person drawn.
+   */
+  protected async onOpenOwnSecretSanta(link: SecretSantaShareLink): Promise<void> {
+    const event = this.event();
+    const draw = this.secretSantaDraw();
+    const uid = this.memberUid();
+    const saved = draw?.links.find((l) => l.participantId === link.participantId);
+    if (!event || !draw || !uid || !saved || saved.uid || !this.isOwner()) {
+      void this.router.navigateByUrl(new URL(link.url).pathname);
+      return;
+    }
+    try {
+      const next = await this.secretSantaService.resendLink(
+        event,
+        draw,
+        link.participantId,
+        this.secretSantaParticipantsView(),
+        { ...this.secretSantaAccounts(), [link.participantId]: uid },
+      );
+      this.secretSantaDraw.set(next);
+      const token = next.links.find((l) => l.participantId === link.participantId)?.token;
+      void this.router.navigate(['/amigo-oculto', token]);
+    } catch (error) {
+      this.feedback.error(explainError('Não foi possível abrir o seu link', error));
+    }
+  }
+
+  /** "Cancelar amigo oculto": asks first; the people and their ideas stay saved. */
+  protected async onCancelSecretSanta(): Promise<void> {
+    const event = this.event();
+    if (!event || !this.isOwner() || this.secretSantaDrawing()) return;
+    const confirmed = await firstValueFrom(
+      this.dialogs.confirm({
+        title: 'Cancelar o amigo oculto?',
+        message: this.secretSantaDraw()
+          ? 'O sorteio é desfeito e os links enviados deixam de funcionar. Quem participa e as ideias de presente ficam guardados: para voltar, toque em "Reabrir amigo oculto".'
+          : 'Ninguém mais entra ou sai, e não há sorteio. Quem participa e as ideias de presente ficam guardados: para voltar, toque em "Reabrir amigo oculto".',
+        confirmLabel: 'Cancelar amigo oculto',
+        cancelLabel: 'Voltar',
+        tone: 'danger',
+        icon: 'block',
+      }),
+    );
+    if (!confirmed) return;
+    this.secretSantaDrawing.set(true);
+    try {
+      await this.secretSantaService.cancel(event, this.secretSantaDraw());
+      this.secretSantaDraw.set(null);
+      const { drawnAt: _drawnAt, ...settings } = event.secretSanta ?? {
+        enabled: true,
+        giftOptions: false,
+      };
+      this.event.set({
+        ...event,
+        secretSanta: { ...settings, cancelledAt: new Date().toISOString() },
+      });
+      this.feedback.success('Amigo oculto cancelado.');
+    } catch (error) {
+      this.feedback.error(explainError('Não foi possível cancelar o amigo oculto', error));
+    } finally {
+      this.secretSantaDrawing.set(false);
+    }
+  }
+
+  /**
+   * "Reabrir amigo oculto": open again as before the draw, then straight to its step in the
+   * editor to set it up anew (rules, ideas, the days), with the settings the event has now
+   * (gift ideas or not); who is in and their ideas were kept. They hear it is open again.
+   */
+  protected async onReopenSecretSanta(): Promise<void> {
+    const event = this.event();
+    if (!event || !this.isOwner() || this.secretSantaDrawing()) return;
+    this.secretSantaDrawing.set(true);
+    try {
+      await this.secretSantaService.reopen(event, Object.values(this.secretSantaAccounts()));
+      const {
+        cancelledAt: _cancelledAt,
+        drawnAt: _drawnAt,
+        ...settings
+      } = event.secretSanta ?? { enabled: true, giftOptions: false };
+      this.event.set({ ...event, secretSanta: { ...settings, enabled: true } });
+      this.feedback.success('Amigo oculto reaberto. Quem participa foi avisado.');
+      // Its settings may be old: the editor's amigo oculto step, to review them.
+      void this.router.navigate(['/meus-eventos/evento', event.id], {
+        queryParams: { passo: 'amigo-oculto' },
+      });
+    } catch (error) {
+      this.feedback.error(explainError('Não foi possível refazer o amigo oculto', error));
+    } finally {
+      this.secretSantaDrawing.set(false);
+    }
+  }
+
+  /** A new link for one person, with the same person drawn; the old link stops working. */
   protected async onResendSecretSanta(link: SecretSantaShareLink): Promise<void> {
     const event = this.event();
     const draw = this.secretSantaDraw();
@@ -1544,10 +1683,10 @@ export class EventDetailContainer implements OnInit {
   }
 
   protected async updateSecretSantaParticipant({
-    index,
+    id,
     participant,
   }: SecretSantaParticipantUpdate): Promise<void> {
-    const saved = this.secretSantaParticipants()[index];
+    const saved = this.secretSantaParticipantById(id);
     if (!saved) return;
     try {
       await this.secretSantaService.updateParticipant(this.id(), saved.id, participant);
@@ -1556,6 +1695,22 @@ export class EventDetailContainer implements OnInit {
       if (uid && participant.guestId === uid) {
         await this.syncSantaPhoneToProfile(uid, uid, participant.phone);
       }
+      this.feedback.success('Participante atualizado');
+    } catch (error) {
+      this.feedback.error(explainError('Não foi possível atualizar o participante', error));
+    }
+  }
+
+  /** After the draw: the name and phone of someone added by hand; the draw stays as it is. */
+  protected async updateSecretSantaContact(contact: {
+    id: string;
+    name: string;
+    phone: string;
+  }): Promise<void> {
+    const saved = this.secretSantaParticipantById(contact.id);
+    if (!saved || saved.joinedBy || saved.guestId) return;
+    try {
+      await this.secretSantaService.updateContact(this.id(), saved.id, contact);
       this.feedback.success('Participante atualizado');
     } catch (error) {
       this.feedback.error(explainError('Não foi possível atualizar o participante', error));
@@ -1599,11 +1754,11 @@ export class EventDetailContainer implements OnInit {
 
   /** The organizers change anyone's gift ideas right in the participants list. */
   protected async onEditSecretSantaGift(change: {
-    participant: number;
+    participant: string;
     gift: number;
     text?: string;
   }): Promise<void> {
-    const saved = this.secretSantaParticipants()[change.participant];
+    const saved = this.secretSantaParticipantById(change.participant);
     if (!saved) return;
     const gifts = await this.confirmGiftChange(saved.giftOptions, change.gift, change.text ?? null);
     if (!gifts) return;
@@ -1615,7 +1770,7 @@ export class EventDetailContainer implements OnInit {
     }
   }
 
-  protected onRemoveSecretSantaGift(change: { participant: number; gift: number }): Promise<void> {
+  protected onRemoveSecretSantaGift(change: { participant: string; gift: number }): Promise<void> {
     return this.onEditSecretSantaGift(change);
   }
 
@@ -1663,10 +1818,10 @@ export class EventDetailContainer implements OnInit {
 
   /** A new gift idea added in place, to anyone's entry (organizers): no question asked. */
   protected async onAddSecretSantaGift(change: {
-    participant: number;
+    participant: string;
     text: string;
   }): Promise<void> {
-    const saved = this.secretSantaParticipants()[change.participant];
+    const saved = this.secretSantaParticipantById(change.participant);
     if (!saved) return;
     try {
       await this.secretSantaService.updateGiftOptions(this.id(), saved, [
@@ -1711,8 +1866,13 @@ export class EventDetailContainer implements OnInit {
     }
   }
 
-  protected async removeSecretSantaParticipant(index: number): Promise<void> {
-    const saved = this.secretSantaParticipants()[index];
+  /** A participant of the draw by their saved id, as the list names them. */
+  private secretSantaParticipantById(id: string): SecretSantaParticipant | undefined {
+    return this.secretSantaParticipants().find((p) => p.id === id);
+  }
+
+  protected async removeSecretSantaParticipant(id: string): Promise<void> {
+    const saved = this.secretSantaParticipantById(id);
     if (!saved) return;
     const confirmed = await firstValueFrom(
       this.dialogs.confirm({
@@ -2383,11 +2543,6 @@ export class EventDetailContainer implements OnInit {
   protected readonly collaboratorInvite = computed(() =>
     this.isOwner() ? null : this.pendingCollaboratorInvite(),
   );
-  /** Seeing the invite here is opening it: the bell stops counting it. */
-  private readonly markInviteSeen = effect(() => {
-    const invite = this.collaboratorInvite();
-    if (invite) untracked(() => this.collaboratorInvites.markSeen(invite));
-  });
   private readonly loadCollaboratorInvites = effect(() => {
     if (this.memberUid()) untracked(() => void this.collaboratorInvites.refresh());
   });
@@ -2448,7 +2603,7 @@ export class EventDetailContainer implements OnInit {
   private async saveMyClaims(entries: EventClaims['entries']): Promise<void> {
     const uid = this.memberUid();
     if (!uid) return;
-    await this.claimService.saveClaims(this.id(), uid, this.currentGuestName() || '', entries);
+    await this.claimService.saveClaims(this.id(), uid, entries);
   }
 
   /**

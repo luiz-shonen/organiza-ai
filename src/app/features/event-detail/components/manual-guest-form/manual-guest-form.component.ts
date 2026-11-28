@@ -27,7 +27,11 @@ import {
   revealFirstInvalidSoon,
   type OrgTextSuggestion,
 } from '../../../../shared/ui';
-import { CompanionSelectorComponent } from '../companion-selector/companion-selector.component';
+import {
+  CompanionSelectorComponent,
+  renameCompanion,
+  type CompanionRename,
+} from '../companion-selector/companion-selector.component';
 import {
   FamilySelectorComponent,
   type InlineFamilyMemberPayload,
@@ -227,6 +231,20 @@ export class ManualGuestFormComponent {
   protected onAddCompanion(name: string): void {
     this.companionNames.update((names) => [...names, name]);
     this.selectedCompanions.update((current) => [...current, name]);
+  }
+
+  /** "Editar" on a companion: the new name everywhere the old one was. */
+  protected onRenameCompanion(rename: CompanionRename): void {
+    renameCompanion(
+      {
+        companionNames: this.companionNames,
+        selectedCompanions: this.selectedCompanions,
+        santaChecked: this.santaChecked,
+        santaGifts: this.santaGifts,
+        santaPhones: this.santaPhones,
+      },
+      rename,
+    );
   }
 
   protected isSantaChecked(key: RsvpSecretSantaKey): boolean {

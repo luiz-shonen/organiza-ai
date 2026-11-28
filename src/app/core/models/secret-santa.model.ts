@@ -17,6 +17,13 @@ export interface SecretSantaSettings {
   readonly drawDate?: string;
   /** When the owner drew: from then on the guests no longer join or leave on their own. */
   readonly drawnAt?: string;
+  /** The day the gifts are swapped (`YYYY-MM-DD`), optional: the last step guests see. */
+  readonly swapDate?: string;
+  /**
+   * When the owner cancelled it ("Cancelar amigo oculto"): the draw undone, the list frozen, the
+   * people and their ideas kept. "Reabrir amigo oculto" clears it and it is open again.
+   */
+  readonly cancelledAt?: string;
 }
 
 /** Someone who takes part in the draw; not necessarily a guest with an account. */

@@ -63,7 +63,7 @@ describe('HomeContainer', () => {
     currentUser.set(null);
     userService.getAttendedEvents.mockResolvedValue([confirmed]);
     userService.getDeclinedEvents.mockResolvedValue([]);
-    userService.getProfile.mockResolvedValue({ name: 'Jéssica Mello' });
+    userService.getProfile.mockResolvedValue({ name: 'Jéssica Melo' });
     userService.getVisibleEvents.mockReset();
     userService.getVisibleEvents.mockImplementation(() => eventsSubject.asObservable());
     claimService.getClaims.mockResolvedValue(household);
@@ -160,7 +160,7 @@ describe('HomeContainer', () => {
     });
 
     it('greets with the profile name and summarises the invitations', () => {
-      expect(element().querySelector('h1')?.textContent).toContain('Jéssica Mello');
+      expect(element().querySelector('h1')?.textContent).toContain('Jéssica Melo');
       expect(element().querySelector('.org-page-header__subtitle')?.textContent).toContain(
         '1 evento confirmado e 1 convite esperando resposta',
       );
@@ -219,7 +219,7 @@ describe('HomeContainer', () => {
       (element().querySelector('[data-testid="bought-i1"] input') as HTMLInputElement).click();
       await fixture.whenStable();
 
-      expect(claimService.saveClaims).toHaveBeenCalledWith('evt-1', 'u1', 'Jéssica', [
+      expect(claimService.saveClaims).toHaveBeenCalledWith('evt-1', 'u1', [
         { ...household.entries[0], bought: true },
       ]);
     });

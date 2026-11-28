@@ -50,13 +50,14 @@ test.describe('Convite para colaborar', () => {
     const item = page.getByTestId('notification-item');
     await expect(item).toContainText('Natal da família · por Jéssica Melo');
     await item.click();
-    // Opened: it no longer counts as new, though it stays listed until answered.
-    await expect(page.getByTestId('notifications-count')).toHaveCount(0);
+    // Opened, it still waits for an answer: it keeps counting until accepted or declined.
+    await expect(page.getByTestId('notifications-count')).toHaveText('1');
 
     await expect(page).toHaveURL(/\/evento\/e1/);
     await expect(page.getByTestId('collaborator-invite')).toContainText('Jéssica Melo chamou você');
     await page.getByTestId('collaborator-invite-accept').click();
     await expect(page.getByTestId('collaborator-invite')).toHaveCount(0);
+    await expect(page.getByTestId('notifications-count')).toHaveCount(0);
     await expect(page.getByText('Compartilhe o QR Code')).toBeVisible();
 
     // The bell keeps it as history, under "Anteriores", not counted as new.
@@ -93,13 +94,9 @@ test.describe('Convite para colaborar', () => {
     await expect(page.getByText('Compartilhe o QR Code')).toBeVisible();
   });
 
-  test('a seen invite stays on top waiting; a new invite to the same event counts again', async ({
+  test('an invite counts on the bell until answered, even after its event page opens', async ({
     page,
   }) => {
-    // The previous invite to this event was opened on this device.
-    await page.addInitScript(() =>
-      localStorage.setItem('organiza:seen-invites:ana-uid', JSON.stringify(['e1@0'])),
-    );
     await asInvited(page);
     await page.goto('/');
     await expect(page.getByTestId('notifications-count')).toHaveText('1');
@@ -107,9 +104,7 @@ test.describe('Convite para colaborar', () => {
     await expect(page.getByText('Aguardando resposta')).toBeVisible();
     await page.getByTestId('notification-item').first().click();
     await expect(page).toHaveURL(/\/evento\/e1/);
-    await expect(page.getByTestId('notifications-count')).toHaveCount(0);
-    await page.getByTestId('notifications-btn').click();
-    await expect(page.getByText('Aguardando resposta')).toBeVisible();
+    await expect(page.getByTestId('notifications-count')).toHaveText('1');
   });
 
   test('a collaborator moves through the editor steps, the locked ones included', async ({

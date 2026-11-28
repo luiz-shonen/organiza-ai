@@ -78,10 +78,12 @@ describe('GuestService', () => {
         }),
         { merge: true },
       );
-      // Named by the account's profile: the answer keeps no copy of e-mail or photo.
+      // Named by the account's profile, its phone in contacts: the answer (a public list)
+      // keeps no copy of name, phone, e-mail or photo.
       const [, primary] = mockGateway.batchOps.set.mock.calls[0];
-      expect(primary).not.toHaveProperty('email');
-      expect(primary).not.toHaveProperty('photoUrl');
+      for (const field of ['name', 'phone', 'email', 'photoUrl']) {
+        expect(primary).not.toHaveProperty(field);
+      }
     });
 
     it('formats family phones and drops one that is not a phone', async () => {

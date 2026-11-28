@@ -1,10 +1,39 @@
-<button mat-button class="org-menu__trigger" [matMenuTriggerFor]="menu" aria-haspopup="menu">
-  {{ triggerLabel() }}
-</button>
-<mat-menu #menu="matMenu" class="org-menu__panel">
+@if (triggerIcon(); as icon) {
+  <span class="org-menu__icon-trigger" [matMenuTriggerFor]="menu">
+    <org-icon-button
+      [icon]="icon"
+      [ariaLabel]="triggerLabel()"
+      [tooltip]="triggerLabel()"
+      [gradient]="false"
+      [testId]="triggerTestId() ?? ''"
+    />
+  </span>
+} @else {
+  <button
+    mat-button
+    class="org-menu__trigger"
+    [matMenuTriggerFor]="menu"
+    aria-haspopup="menu"
+    [attr.data-testid]="triggerTestId()"
+  >
+    {{ triggerLabel() }}
+  </button>
+}
+<mat-menu #menu="matMenu" xPosition="before" class="org-menu__panel">
   @for (action of actions(); track action.id) {
-    <button mat-menu-item [disabled]="action.disabled ?? false" (click)="select(action)">
-      {{ action.label }}
+    <button
+      mat-menu-item
+      [class.org-menu__item--danger]="action.tone === 'danger'"
+      [attr.data-testid]="action.testId || null"
+      [disabled]="action.disabled ?? false"
+      (click)="select(action)"
+    >
+      @if (action.imageSrc; as src) {
+        <img class="org-menu__item-image" [src]="src" alt="" aria-hidden="true" />
+      } @else if (action.icon; as icon) {
+        <org-icon class="org-menu__item-icon" [name]="icon" size="md" color="currentColor" />
+      }
+      <span>{{ action.label }}</span>
     </button>
   } @empty {
     <button mat-menu-item disabled>Nenhuma ação disponível.</button>

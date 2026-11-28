@@ -428,7 +428,8 @@ test.describe('Organizer Event Lifecycle and ViaCEP Integration', () => {
     await expect(eventEditorPage.titleInput).toHaveValue('Festa Junina 2026');
 
     await eventEditorPage.saveEvent();
-    await expect(page).toHaveURL(/\/meus-eventos$/);
+    // Saved: back to the event, where the change shows.
+    await expect(page).toHaveURL(/\/evento\/[^/?]+$/);
     await page.goto('/meus-eventos/evento/event-1');
     // The mock store starts over on navigation; what matters is that no draft is offered.
     await expect(eventEditorPage.titleInput).toHaveValue('Festa Junina da Comunidade');

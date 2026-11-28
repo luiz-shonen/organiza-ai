@@ -49,6 +49,7 @@ export type { AppNotification, AppNotificationKind } from './app-notification.mo
 export {
   approvalNotificationId,
   collaborationNotificationId,
+  collaboratorRemovedNotificationId,
   collaboratorNotificationId,
   eventStatusNotificationId,
   presenceNotificationId,

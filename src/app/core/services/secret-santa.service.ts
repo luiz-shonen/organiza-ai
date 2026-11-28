@@ -181,6 +181,23 @@ export class SecretSantaService {
     });
   }
 
+  /**
+   * Only the name and phone of someone added by hand, also after the draw (a typo, a new number):
+   * who drew whom and the gift ideas stay as they are.
+   */
+  async updateContact(
+    eventId: string,
+    participantId: string,
+    contact: { name: string; phone: string },
+  ): Promise<void> {
+    await this.gateway.runBatch((batch) => {
+      batch.update(`${this.participantsPath(eventId)}/${participantId}`, {
+        name: contact.name.trim(),
+      });
+      this.writePhone(batch, eventId, participantId, contact.phone);
+    });
+  }
+
   /** Only the gift ideas of an entry (the organizer changing one right in the list). */
   async updateGiftOptions(
     eventId: string,
@@ -389,8 +406,81 @@ export class SecretSantaService {
         });
       }
     });
-    await this.notify(event, links, false);
+    await this.notify(event, links, previous ? 'redraw' : 'draw');
     return draw;
+  }
+
+  /**
+   * "Cancelar amigo oculto": the draw is undone (every link stops working) and the amigo oculto is
+   * marked cancelled, the list frozen. Who was in and their gift ideas stay saved for "Reabrir".
+   */
+  async cancel(
+    event: Pick<PartyEvent, 'id' | 'title' | 'secretSanta'>,
+    draw: SecretSantaDraw | null,
+  ): Promise<void> {
+    const renewed = (
+      await Promise.all(
+        (draw?.links ?? []).filter((l) => !l.uid).map((l) => this.renewedTokens(l.token)),
+      )
+    ).flat();
+    const { drawnAt: _drawnAt, ...settings } = event.secretSanta ?? {
+      enabled: true,
+      giftOptions: false,
+    };
+    const now = new Date().toISOString();
+    await this.gateway.runBatch((batch) => {
+      for (const link of draw?.links ?? []) {
+        batch.delete(this.revealPath(link.token));
+        batch.delete(this.copyPath(link.token));
+      }
+      for (const token of renewed) {
+        batch.delete(this.revealPath(token));
+        batch.delete(this.copyPath(token));
+      }
+      if (draw) batch.delete(this.drawPath(event.id));
+      // Only a status: the people and their ideas stay, and so do the settings.
+      batch.update(`events/${event.id}`, {
+        secretSanta: { ...settings, cancelledAt: now },
+        updatedAt: now,
+      });
+    });
+    // Everyone with an account in the draw hears it, in the bell and on the phone; whoever
+    // cancels loses their own "Sorteio feito" notice, its link gone.
+    await this.notify(event, draw?.links ?? [], 'cancelled');
+    const actor = this.auth.currentUser()?.uid;
+    if (actor && (draw?.links ?? []).some((link) => link.uid === actor)) {
+      await this.inbox.remove(actor, secretSantaNotificationId(event.id)).catch(() => undefined);
+    }
+  }
+
+  /**
+   * "Reabrir amigo oculto": open again as it was before the draw, with the event's settings as they
+   * are now (gift ideas or not); the people and their ideas were kept. Everyone in it with an
+   * account hears it is open again.
+   */
+  async reopen(
+    event: Pick<PartyEvent, 'id' | 'title' | 'secretSanta'>,
+    participantUids: readonly string[],
+  ): Promise<void> {
+    const {
+      cancelledAt: _cancelledAt,
+      drawnAt: _drawnAt,
+      ...settings
+    } = event.secretSanta ?? {
+      enabled: true,
+      giftOptions: false,
+    };
+    await this.gateway.updateDoc(`events/${event.id}`, {
+      secretSanta: { ...settings, enabled: true },
+      updatedAt: new Date().toISOString(),
+    });
+    const told = [...new Set(participantUids)].map((uid) => ({
+      participantId: '',
+      token: '',
+      receiverId: '',
+      uid,
+    }));
+    await this.notify(event, told, 'reopened');
   }
 
   /**
@@ -435,7 +525,7 @@ export class SecretSantaService {
       if (!fresh.uid) batch.set(this.copyPath(fresh.token), this.toCopy(event, receiver));
       batch.set(this.drawPath(event.id), next);
     });
-    await this.notify(event, [fresh], true);
+    await this.notify(event, [fresh], 'new-link');
     return next;
   }
 
@@ -447,22 +537,35 @@ export class SecretSantaService {
   private async notify(
     event: Pick<PartyEvent, 'id' | 'title'>,
     links: readonly SecretSantaLink[],
-    isNewLink: boolean,
+    kind: 'draw' | 'redraw' | 'new-link' | 'cancelled' | 'reopened',
   ): Promise<number> {
     const now = new Date().toISOString();
     const actorUid = this.auth.currentUser()?.uid;
+    const titles = {
+      draw: 'Sorteio do amigo oculto feito!',
+      redraw: 'Amigo oculto sorteado de novo',
+      'new-link': 'Seu novo link do amigo oculto',
+      cancelled: 'Amigo oculto cancelado',
+      reopened: 'Amigo oculto aberto de novo',
+    };
     const results = await Promise.allSettled(
       links
-        .filter((link) => link.uid)
+        // Who cancels or reopens needs no notice of it.
+        .filter(
+          (link) =>
+            link.uid && !((kind === 'cancelled' || kind === 'reopened') && link.uid === actorUid),
+        )
         .map(async (link) => {
+          // The same notice id: it takes the place of the previous one (and its dead link).
           await this.inbox.send(link.uid!, {
             id: secretSantaNotificationId(event.id),
             kind: 'secret-santa',
             eventId: event.id,
-            title: isNewLink ? 'Seu novo link do amigo oculto' : 'Sorteio do amigo oculto feito!',
-            body: secretSantaNoticeBody(event.title, isNewLink),
-            actionLabel: 'Ver quem eu tirei',
-            actionUrl: `/amigo-oculto/${link.token}`,
+            title: titles[kind],
+            body: secretSantaNoticeBody(event.title, kind),
+            ...(kind === 'cancelled' || kind === 'reopened'
+              ? { actionLabel: 'Ver evento', actionUrl: `/evento/${event.id}` }
+              : { actionLabel: 'Ver quem eu tirei', actionUrl: `/amigo-oculto/${link.token}` }),
             createdAt: now,
             ...(actorUid ? { actorUid } : {}),
           });

@@ -90,10 +90,7 @@ import {
   type ItemUpdate,
 } from './components/event-items-step/event-items-step.component';
 import { EventPixStepComponent } from './components/event-pix-step/event-pix-step.component';
-import {
-  EventSecretSantaStepComponent,
-  type SecretSantaParticipantUpdate,
-} from './components/event-secret-santa-step/event-secret-santa-step.component';
+import { EventSecretSantaStepComponent } from './components/event-secret-santa-step/event-secret-santa-step.component';
 import { SharePanelComponent } from './components/share-panel/share-panel.component';
 import {
   FeedbackService,
@@ -269,6 +266,8 @@ export class EventEditorContainer implements OnInit {
   protected readonly secretSantaMaxGifts = signal(SECRET_SANTA_DEFAULT_GIFT_OPTIONS);
   /** "Data do sorteio": guests join and leave on their own until that day. */
   protected readonly secretSantaDrawDate = signal<Date | null>(null);
+  /** The day the gifts are swapped, optional. */
+  protected readonly secretSantaSwapDate = signal<Date | null>(null);
   /** "Regras do amigo oculto": value, rules, when gifts are swapped. */
   protected readonly secretSantaRules = signal('');
   /** "Aprovar presenças": off by default. */
@@ -372,6 +371,7 @@ export class EventEditorContainer implements OnInit {
       this.secretSantaGiftOptions();
       this.secretSantaMaxGifts();
       this.secretSantaDrawDate();
+      this.secretSantaSwapDate();
       this.secretSantaRules();
       this.draftParticipants();
       untracked(() => this.persistDraft());
@@ -472,6 +472,7 @@ export class EventEditorContainer implements OnInit {
                 event.secretSanta?.maxGiftOptions ?? SECRET_SANTA_DEFAULT_GIFT_OPTIONS,
               );
               this.secretSantaDrawDate.set(fromDrawDate(event.secretSanta?.drawDate));
+              this.secretSantaSwapDate.set(fromDrawDate(event.secretSanta?.swapDate));
               this.secretSantaRules.set(event.secretSantaRules ?? '');
             }
 
@@ -648,10 +649,17 @@ export class EventEditorContainer implements OnInit {
         ...(this.secretSantaDrawDate()
           ? { drawDate: toDrawDate(this.secretSantaDrawDate()!) }
           : {}),
+        ...(this.secretSantaSwapDate()
+          ? { swapDate: toDrawDate(this.secretSantaSwapDate()!) }
+          : {}),
         // Closing sign-ups and drawing happen on the event page; saving here keeps them.
         ...(this.currentEvent()?.secretSanta?.selfJoin === false ? { selfJoin: false } : {}),
         ...(this.currentEvent()?.secretSanta?.drawnAt
           ? { drawnAt: this.currentEvent()!.secretSanta!.drawnAt }
+          : {}),
+        // Cancelled stays cancelled: "Reabrir amigo oculto", on the event page, opens it again.
+        ...(this.currentEvent()?.secretSanta?.cancelledAt
+          ? { cancelledAt: this.currentEvent()!.secretSanta!.cancelledAt }
           : {}),
       },
       // Line breaks kept, markup out; nothing without an amigo oculto.
@@ -669,7 +677,8 @@ export class EventEditorContainer implements OnInit {
         await this.eventService.updateEvent(eventId, eventData);
         this.dropDraft();
         this.feedback.success('Evento atualizado!');
-        await this.router.navigate(['/meus-eventos']);
+        // Back to the event, where the change shows (the editor only edits).
+        await this.router.navigate(['/evento', eventId], { replaceUrl: true });
       } else {
         const newId = await this.eventService.createEvent(eventData);
         this.dropDraft();
@@ -836,58 +845,14 @@ export class EventEditorContainer implements OnInit {
     }
   }
 
-  protected async updateParticipant({
-    index,
-    participant,
-  }: SecretSantaParticipantUpdate): Promise<void> {
-    const eventId = this.id();
-    if (!this.isEditing() || !eventId) {
-      this.draftParticipants.update((list) =>
-        list.map((current, i) => (i === index ? participant : current)),
-      );
-      return;
-    }
-    const saved = this.savedParticipants()[index];
-    if (!saved) return;
-    try {
-      await this.secretSantaService.updateParticipant(eventId, saved.id, participant);
-      this.feedback.success('Participante atualizado');
-    } catch (error) {
-      this.feedback.error(explainError('Não foi possível atualizar o participante', error));
-    }
-  }
-
-  protected async removeParticipant(index: number): Promise<void> {
-    const eventId = this.id();
-    const saved = this.isEditing() && eventId ? this.savedParticipants()[index] : null;
-    const participant = saved ?? this.draftParticipants()[index];
-    if (!participant) return;
-    const confirmed = await firstValueFrom(
-      this.dialogs.confirm({
-        title: 'Remover participante',
-        message: this.secretSantaDrawn()
-          ? `${participant.name} sai do amigo oculto. O sorteio já foi feito: será preciso sortear de novo.`
-          : `${participant.name} sai do amigo oculto deste evento.`,
-        confirmLabel: 'Remover',
-        tone: 'danger',
-      }),
-    );
-    if (!confirmed) return;
-    if (!saved || !eventId) {
-      this.draftParticipants.update((list) => list.filter((_, i) => i !== index));
-      return;
-    }
-    try {
-      await this.secretSantaService.removeParticipant(eventId, saved.id);
-    } catch (error) {
-      this.feedback.error(explainError('Não foi possível remover o participante', error));
-    }
-  }
-
   protected cancelEditing(): void {
-    // "Cancelar" is a choice to leave without saving: the draft goes too.
+    // "Cancelar" is a choice to leave without saving: the draft goes too. Editing, back to the
+    // event; creating, back to the list.
     this.dropDraft();
-    void this.router.navigate(['/meus-eventos']);
+    const eventId = this.id();
+    void this.router.navigate(
+      this.isEditing() && eventId ? ['/evento', eventId] : ['/meus-eventos'],
+    );
   }
 
   /**
@@ -1001,6 +966,7 @@ export class EventEditorContainer implements OnInit {
         giftOptions: this.secretSantaGiftOptions(),
         maxGiftOptions: this.secretSantaMaxGifts(),
         drawDate: this.secretSantaDrawDate() ? toDrawDate(this.secretSantaDrawDate()!) : null,
+        swapDate: this.secretSantaSwapDate() ? toDrawDate(this.secretSantaSwapDate()!) : null,
         rules: this.secretSantaRules(),
       },
       participants: this.isEditing() ? [] : this.draftParticipants(),
@@ -1023,6 +989,7 @@ export class EventEditorContainer implements OnInit {
     this.secretSantaGiftOptions.set(draft.secretSanta.giftOptions);
     this.secretSantaMaxGifts.set(draft.secretSanta.maxGiftOptions);
     this.secretSantaDrawDate.set(fromDrawDate(draft.secretSanta.drawDate));
+    this.secretSantaSwapDate.set(fromDrawDate(draft.secretSanta.swapDate));
     this.secretSantaRules.set(draft.secretSanta.rules ?? '');
     if (!this.isEditing()) {
       this.itemsEnabled.set(draft.itemsEnabled);
@@ -1169,6 +1136,7 @@ interface EventEditorDraft {
     giftOptions: boolean;
     maxGiftOptions: number;
     drawDate?: string | null;
+    swapDate?: string | null;
     /** Missing in drafts saved before the field. */
     rules?: string;
   };

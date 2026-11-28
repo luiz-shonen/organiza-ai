@@ -122,10 +122,10 @@
                       [attr.aria-label]="role.label"
                     >
                       @if (role.host) {
-                        <!-- A crown: the icon font has none, so it is drawn here. -->
+                        <!-- A crown: the icon font has none, so it is drawn here (the view box starts at 1: the drawing sits a unit low, and this centres it). -->
                         <svg
                           class="guest-list__crown"
-                          viewBox="0 0 24 24"
+                          viewBox="0 1 24 24"
                           aria-hidden="true"
                           data-testid="guest-host-crown"
                         >
@@ -145,8 +145,17 @@
                     <span class="guest-list__phone">{{ displayPhone(household.phone) }}</span>
                   }
                 </span>
-                @if (householdSummary(household); as summary) {
-                  <span orgExpansionSummary class="guest-list__count">{{ summary }}</span>
+                @if (householdSummary(household) || canManage(household)) {
+                  <span orgExpansionSummary class="guest-list__end">
+                    @if (householdSummary(household); as summary) {
+                      <span class="guest-list__count">{{ summary }}</span>
+                    }
+                    @if (canManage(household)) {
+                      <ng-container
+                        *ngTemplateOutlet="manualActions; context: { $implicit: household }"
+                      />
+                    }
+                  </span>
                 }
 
                 @let holder = household.members[0];
@@ -209,30 +218,6 @@
                     }
                   </ul>
                 }
-
-                @if (canManage(household)) {
-                  <!-- Added by hand: the organizers change or take them off the list here. -->
-                  <div class="guest-list__manual-actions no-print">
-                    <org-button
-                      label="Remover"
-                      icon="delete_outline"
-                      variant="danger-text"
-                      testId="guest-manual-remove-btn"
-                      [compact]="true"
-                      [gradient]="false"
-                      (pressed)="removeManual.emit(household)"
-                    />
-                    <org-button
-                      label="Editar"
-                      icon="edit"
-                      variant="tonal"
-                      testId="guest-manual-edit-btn"
-                      [compact]="true"
-                      [gradient]="false"
-                      (pressed)="manualSheet.set(household)"
-                    />
-                  </div>
-                }
               </org-expansion-panel>
             } @else {
               <!-- Nothing more to show: just the row, nothing to open. -->
@@ -254,10 +239,10 @@
                       [attr.aria-label]="role.label"
                     >
                       @if (role.host) {
-                        <!-- A crown: the icon font has none, so it is drawn here. -->
+                        <!-- A crown: the icon font has none, so it is drawn here (the view box starts at 1: the drawing sits a unit low, and this centres it). -->
                         <svg
                           class="guest-list__crown"
-                          viewBox="0 0 24 24"
+                          viewBox="0 1 24 24"
                           aria-hidden="true"
                           data-testid="guest-host-crown"
                         >
@@ -279,6 +264,11 @@
                 </span>
                 @if (householdSummary(household); as summary) {
                   <span class="guest-list__count">{{ summary }}</span>
+                }
+                @if (canManage(household)) {
+                  <ng-container
+                    *ngTemplateOutlet="manualActions; context: { $implicit: household }"
+                  />
                 }
               </div>
             }
@@ -327,6 +317,27 @@
     }
   </section>
 </org-surface>
+
+<!--
+  Added by hand: "Mais opções" (⋮) at the end of the row opens Editar and Remover da lista.
+  In a panel's title a tap here must not open or fold the panel.
+-->
+<ng-template #manualActions let-household>
+  <span
+    class="guest-list__manual-actions no-print"
+    (click)="$event.stopPropagation()"
+    (keydown.enter)="$event.stopPropagation()"
+    (keydown.space)="$event.stopPropagation()"
+  >
+    <org-menu
+      triggerIcon="more_vert"
+      triggerTestId="guest-manual-menu-btn"
+      [triggerLabel]="'Mais opções para ' + household.name"
+      [actions]="manualMenu"
+      (actionSelected)="onManualAction($event, household)"
+    />
+  </span>
+</ng-template>
 
 <!-- A drawer beside the page on a larger screen, a sheet from the bottom on a phone. -->
 <org-bottom-sheet

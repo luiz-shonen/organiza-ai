@@ -1,4 +1,5 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { skip, type Observable, type Subscription } from 'rxjs';
 import type { EventInvitation } from '../models';
 import { AuthService } from './auth.service';
 import { EventService } from './event.service';
@@ -7,8 +8,8 @@ import { PeopleNoticesService } from './people-notices.service';
 import { collaboratorNotificationId } from '../models';
 
 /**
- * The invites to help organise an event that the signed-in person received (by e-mail) and
- * has not answered. They show in the notifications bell; on the event's page the person accepts
+ * The invites to help organise an event that the signed-in person received (by e-mail, or by
+ * account when the owner picked them by name) and has not answered. They show in the notifications bell; on the event's page the person accepts
  * (and becomes a collaborator) or declines.
  */
 @Injectable({ providedIn: 'root' })
@@ -20,71 +21,54 @@ export class CollaboratorInvitesService {
 
   private readonly list = signal<EventInvitation[]>([]);
   readonly invites = this.list.asReadonly();
-  /** Invites opened already (by event id): still listed until answered, no longer counted. */
-  private readonly seenIds = signal<ReadonlySet<string>>(new Set());
-  readonly seen = this.seenIds.asReadonly();
-
-  private seenKey(): string | null {
-    const uid = this.auth.currentUser()?.uid;
-    return uid ? `organiza:seen-invites:${uid}` : null;
-  }
-
-  private loadSeen(): void {
-    const key = this.seenKey();
-    let ids: string[] = [];
-    try {
-      ids = key ? (JSON.parse(localStorage.getItem(key) ?? '[]') as string[]) : [];
-    } catch {
-      ids = [];
-    }
-    this.seenIds.set(new Set(ids));
-  }
-
-  /** One invite, not its event: a new invite to the same event is new again. */
-  seenKeyOf(invite: Pick<EventInvitation, 'eventId' | 'createdAt'>): string {
-    return `${invite.eventId}@${invite.createdAt}`;
-  }
-
-  isSeen(invite: Pick<EventInvitation, 'eventId' | 'createdAt'>): boolean {
-    return this.seenIds().has(this.seenKeyOf(invite));
-  }
-
-  /** Opening an invite (from the bell or on the event page) stops it counting as new. */
-  markSeen(invite: Pick<EventInvitation, 'eventId' | 'createdAt'>): void {
-    const id = this.seenKeyOf(invite);
-    if (!invite.eventId || this.seenIds().has(id)) return;
-    const next = new Set(this.seenIds()).add(id);
-    this.seenIds.set(next);
-    const key = this.seenKey();
-    try {
-      if (key) localStorage.setItem(key, JSON.stringify([...next]));
-    } catch {
-      // Storage may be unavailable: it then stays seen for this visit only.
-    }
-  }
-
-  /** While the app is open: on coming back to it, and every minute, new invites show up. */
-  private watching = false;
+  /**
+   * While the app is open the invites follow the database live: one sent now shows in the bell
+   * (and on the event page) at once, like the phone notice. Coming back to the app reads again.
+   * An invite counts on the bell until it is answered: it waits for the person.
+   */
+  private readonly watching = signal(false);
+  private live: Subscription[] = [];
   watch(): void {
-    if (this.watching || typeof window === 'undefined') return;
-    this.watching = true;
+    if (this.watching() || typeof window === 'undefined') return;
+    this.watching.set(true);
     const again = () => {
       if (document.visibilityState === 'visible') void this.refresh();
     };
     window.addEventListener('focus', again);
     document.addEventListener('visibilitychange', again);
-    window.setInterval(again, 60_000);
+  }
+
+  /** Whoever is signed in: their invites are followed (once `watch` started). */
+  private readonly followUser = effect(() => {
+    if (!this.watching()) return;
+    const user = this.auth.currentUser();
+    untracked(() => this.follow(user?.email ?? '', user?.uid ?? ''));
+  });
+
+  /** Any change to this person's invites (new, withdrawn) reads the list again. */
+  private follow(email: string, uid: string): void {
+    this.live.forEach((sub) => sub.unsubscribe());
+    this.live = [];
+    const normalizedEmail = email.toLowerCase().trim();
+    const sources = [
+      normalizedEmail && this.events.invitationsChanges('invitedEmail', normalizedEmail),
+      uid && this.events.invitationsChanges('invitedUid', uid),
+    ].filter((source): source is Observable<unknown[]> => !!source);
+    for (const source of sources) {
+      this.live.push(
+        source.pipe(skip(1)).subscribe({ next: () => void this.refresh(), error: () => undefined }),
+      );
+    }
   }
 
   async refresh(): Promise<void> {
-    this.loadSeen();
-    const email = this.auth.currentUser()?.email;
-    if (!email) {
+    const user = this.auth.currentUser();
+    if (!user?.email && !user?.uid) {
       this.list.set([]);
       return;
     }
     try {
-      this.list.set(await this.events.invitationsFor(email));
+      this.list.set(await this.events.invitationsFor(user.email ?? '', user.uid));
     } catch {
       this.list.set([]);
     }
@@ -97,10 +81,15 @@ export class CollaboratorInvitesService {
   async accept(invite: EventInvitation): Promise<void> {
     const uid = this.auth.currentUser()?.uid;
     if (!uid) return;
-    await this.events.acceptInvitation(invite.eventId, invite.invitedEmail, uid);
+    const me = this.auth.currentUser();
+    await this.events.acceptInvitation(
+      invite.eventId,
+      invite.id || invite.invitedEmail,
+      uid,
+      me?.email || invite.invitedEmail,
+    );
     this.drop(invite);
     await this.remember(invite, true);
-    const me = this.auth.currentUser();
     void this.notices.collaboration(
       invite.eventId,
       me?.displayName || me?.email?.split('@')[0] || '',
@@ -109,9 +98,15 @@ export class CollaboratorInvitesService {
   }
 
   async decline(invite: EventInvitation): Promise<void> {
-    await this.events.declineInvitation(invite.eventId, invite.invitedEmail);
+    await this.events.declineInvitation(invite.eventId, invite.id || invite.invitedEmail);
     this.drop(invite);
     await this.remember(invite, false);
+    // Who organizes hears the answer, as they do when someone accepts.
+    const me = this.auth.currentUser();
+    void this.notices.collaborationDeclined(
+      invite.eventId,
+      me?.displayName || me?.email?.split('@')[0] || '',
+    );
   }
 
   /**

@@ -332,7 +332,8 @@ service cloud.firestore {
       // - `presence_{eventId}_{actor}` / `collaboration_{eventId}_{actor}`: a guest answered, or a
       //   collaborator joined or left, told to each person who organizes the event;
       // - `approval_{eventId}`: an organizer let the guest in;
-      // - `event-status_{eventId}`: the owner cancelled or reopened the event.
+      // - `event-status_{eventId}`: the owner cancelled or reopened the event;
+      // - `collaborator-removed_{eventId}`: the owner took the member out of who organizes.
       match /notifications/{notificationId} {
         allow read, delete: if request.auth != null && request.auth.uid == uid;
         allow get: if request.auth != null && resource.data.get('actorUid', '') == request.auth.uid;
@@ -342,10 +343,11 @@ service cloud.firestore {
                       || isOwnCollaboratorRecord()
                       || isNoticeToOrganizer()
                       || isApprovalNotice()
-                      || isEventStatusNotice();
+                      || isEventStatusNotice()
+                      || isRemovedNotice();
         allow create: if isSecretSantaNotice() || isOwnCollaboratorRecord()
                       || isNoticeToOrganizer() || isApprovalNotice()
-                      || isEventStatusNotice();
+                      || isEventStatusNotice() || isRemovedNotice();
 
         // The fields every notice from someone else has: who wrote it and a new, unread state.
         function isNoticeFrom(kind) {
@@ -400,6 +402,20 @@ service cloud.firestore {
                   || exists(/databases/$(database)/documents/events/$(eventId)/guests/$(uid)));
         }
 
+        // `collaborator-removed_{eventId}`: the owner took the member out of who organizes. Only
+        // right after: no longer in `collaborators`, their record there not yet deleted.
+        function isRemovedNotice() {
+          let data = request.resource.data;
+          let eventId = data.get('eventId', '');
+          let event = eventData(eventId);
+          return isNoticeFrom('collaborator-removed')
+              && request.auth.uid != uid
+              && notificationId == 'collaborator-removed_' + eventId
+              && ownsEvent(event)
+              && !(uid in event.get('collaborators', []))
+              && exists(/databases/$(database)/documents/events/$(eventId)/collaborators/$(uid));
+        }
+
         // The member's own line in their history: an invite to help organise they answered.
         function isOwnCollaboratorRecord() {
           let data = request.resource.data;
@@ -435,7 +451,9 @@ service cloud.firestore {
               && isFilledText(data.get('body', null), 500)
               && isFilledText(data.get('actionLabel', null), 60)
               && data.get('actionUrl', '') is string
-              && data.get('actionUrl', '').matches('/amigo-oculto/[A-Za-z0-9_-]{8,80}')
+              // The secret link; or the event, when the amigo oculto was cancelled.
+              && (data.get('actionUrl', '').matches('/amigo-oculto/[A-Za-z0-9_-]{8,80}')
+                  || data.get('actionUrl', '') == '/evento/' + data.get('eventId', ''))
               && data.get('createdAt', null) is string
               && data.get('readAt', 'x') == null;
         }
@@ -455,11 +473,14 @@ service cloud.firestore {
       }
     }
 
-    // Collection group query for pending invitations
-    match /{path=**}/invitations/{email} {
+    // Collection group query for pending invitations: sent to the account's e-mail, or to the
+    // account itself (the owner picked a guest by name; the document id is their uid).
+    match /{path=**}/invitations/{key} {
       allow read: if request.auth != null && (
-        request.auth.token.get('email', '').lower() == email.lower()
+        request.auth.token.get('email', '').lower() == key.lower()
+        || request.auth.uid == key
         || (resource != null && resource.data.get('invitedEmail', '').lower() == request.auth.token.get('email', '').lower())
+        || (resource != null && resource.data.get('invitedUid', '') == request.auth.uid)
       );
     }
 
@@ -556,12 +577,14 @@ service cloud.firestore {
       }
 
       // claimPendingInvitations: the invited account adds only its own uid, while the
-      // invitation for its e-mail still exists (the same batch deletes it).
+      // invitation for its e-mail, or for the account itself, still exists (the same batch
+      // deletes it).
       function isJoiningByInvitation() {
         let email = request.auth.token.get('email', '').lower();
         return isAccountHolder()
-            && email != ''
-            && exists(/databases/$(database)/documents/events/$(eventId)/invitations/$(email))
+            && ((email != ''
+                  && exists(/databases/$(database)/documents/events/$(eventId)/invitations/$(email)))
+                || exists(/databases/$(database)/documents/events/$(eventId)/invitations/$(request.auth.uid)))
             && changedKeys().hasOnly(['collaborators', 'updatedAt'])
             && request.resource.data.get('collaborators', []).toSet()
                  == resource.data.get('collaborators', []).toSet().union([request.auth.uid].toSet());
@@ -617,6 +640,7 @@ service cloud.firestore {
             && (!changes('pixPurpose') || isOptionalString(data.get('pixPurpose', null), 300))
             && (!changes('secretSantaRules') || isOptionalString(data.get('secretSantaRules', null), 500))
             && (!changes('secretSanta') || isSecretSantaSettings(data.get('secretSanta', null)))
+            && (!changes('secretSanta') || keepsDrawnSettings())
             && (!changes('secretSantaRosterVersion') || data.get('secretSantaRosterVersion', null) is int)
             // One amigo oculto list with no phones in it (phones apart): set when the event is
             // created, or by the migration script once the phones moved. Never turned on later by
@@ -662,9 +686,23 @@ service cloud.firestore {
 
       // "Vai ter amigo oculto?", "Incluir opções de presente", how many per person (1 to 10) and
       // whether guests may still join from the invite (`selfJoin`, missing means open).
+      // Once drawn, how many gift ideas and the day stay as drawn. Turning the amigo oculto or the
+      // gift ideas off and on still works (nothing is deleted), and so does cancelling it.
+      function keepsDrawnSettings() {
+        let before = resource == null ? {} : resource.data.get('secretSanta', {});
+        let after = request.resource.data.get('secretSanta', {});
+        return resource == null
+            || !exists(/databases/$(database)/documents/events/$(resource.id)/secretSanta/draw)
+            || (after.get('maxGiftOptions', 3) == before.get('maxGiftOptions', 3)
+                && after.get('drawDate', '') == before.get('drawDate', ''));
+      }
+
       function isSecretSantaSettings(value) {
         return value is map
-            && value.keys().hasOnly(['enabled', 'giftOptions', 'maxGiftOptions', 'selfJoin', 'drawDate', 'drawnAt'])
+            && value.keys().hasOnly(['enabled', 'giftOptions', 'maxGiftOptions', 'selfJoin', 'drawDate', 'drawnAt', 'cancelledAt', 'swapDate'])
+            && isOptionalString(value.get('cancelledAt', null), 40)
+            && (!('swapDate' in value)
+                || (value.swapDate is string && value.swapDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')))
             && (!('drawDate' in value)
                 || (value.drawDate is string && value.drawDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')))
             && isOptionalString(value.get('drawnAt', null), 40)
@@ -696,6 +734,14 @@ service cloud.firestore {
         allow create, update: if (isAdmin() || (managesEvent(eventData(eventId)) && isEventOpen() && isBeforeDraw()))
                               && isValidSecretSantaParticipant()
                               && !changesGuestEntry();
+        // After the draw too: the organizers fix the name of someone added by hand (a typo);
+        // nothing else changes, so the draw holds (the phone lives in secretSantaPhones).
+        allow update: if managesEvent(eventData(eventId))
+                      && isEventOpen()
+                      && resource.data.get('joinedBy', '') == ''
+                      && resource.data.get('guestId', '') == ''
+                      && changedKeys().hasOnly(['name'])
+                      && isFilledText(request.resource.data.get('name', null), 120);
         allow get: if isOwnRsvpEntry();
         allow delete: if isOwnRsvpEntry() && isBeforeDraw();
         allow create: if isOwnRsvpEntry()
@@ -755,6 +801,8 @@ service cloud.firestore {
           let settings = eventData(eventId).get('secretSanta', {});
           let day = settings.get('drawDate', '');
           return settings.get('enabled', false) == true
+              // Cancelled: the list is frozen until "Refazer amigo oculto".
+              && settings.get('cancelledAt', '') == ''
               && !exists(/databases/$(database)/documents/events/$(eventId)/secretSanta/draw)
               && (day == ''
                   || request.time < timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10]))
@@ -889,11 +937,16 @@ service cloud.firestore {
         allow delete: if isAdmin() || ownsEvent(eventData(eventId)) || (request.auth != null && request.auth.uid == uid);
       }
 
-      // Invitations subcollection: the owner invites, the invited user reads and claims
-      match /invitations/{email} {
-        allow read: if isAdmin() || managesEvent(eventData(eventId)) || (request.auth != null && request.auth.token.get('email', '').lower() == email.lower());
+      // Invitations subcollection: the owner invites (by e-mail, or by account: the id is then the
+      // invited uid), the invited user reads and claims
+      match /invitations/{key} {
+        function isInvitee() {
+          return request.auth != null
+              && (request.auth.token.get('email', '').lower() == key.lower() || request.auth.uid == key);
+        }
+        allow read: if isAdmin() || managesEvent(eventData(eventId)) || isInvitee();
         allow create, update: if isAdmin() || ownsEvent(eventData(eventId));
-        allow delete: if isAdmin() || ownsEvent(eventData(eventId)) || (request.auth != null && request.auth.token.get('email', '').lower() == email.lower());
+        allow delete: if isAdmin() || ownsEvent(eventData(eventId)) || isInvitee();
       }
 
       // Guests subcollection: public read, validated anonymous write
@@ -979,15 +1032,17 @@ service cloud.firestore {
               && data.addedBy is string;
         }
 
-        // The guest's own answer, by account: named by `publicProfiles/{uid}`. Older answers
-        // (and older app versions) still store a name; when there, it must be valid text.
+        // The guest's own answer, by account: named by `publicProfiles/{uid}`, its phone in
+        // `contacts/{uid}` (this list is public). Older answers still store a name and a phone;
+        // when there, they must be valid.
         function isPrimaryRsvp() {
           return isAccountHolder()
-              && request.resource.data.keys().hasAll(['phone', 'companionsCount', 'uid'])
+              && request.resource.data.keys().hasAll(['companionsCount', 'uid'])
               && request.resource.data.uid == request.auth.uid
               && (!('name' in request.resource.data) || isFilledText(request.resource.data.name, 120))
-              && isPhoneOrEmpty(request.resource.data.phone)
-              && request.resource.data.phone.size() >= 10
+              && (!('phone' in request.resource.data)
+                  || (isPhoneOrEmpty(request.resource.data.phone)
+                      && request.resource.data.phone.size() >= 10))
               && request.resource.data.companionsCount is int
               && request.resource.data.companionsCount >= 0
               && request.resource.data.companionsCount <= 10

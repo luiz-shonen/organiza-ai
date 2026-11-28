@@ -133,9 +133,15 @@ describe('UserService', () => {
         expect.objectContaining({
           displayName: 'Updated Name',
           name: 'Updated Name',
-          phone: '11988888888',
           updatedAt: expect.any(String),
         }),
+      );
+      // The phone lives once, in contacts: the private profile keeps no copy.
+      expect(mockGateway.updateDoc.mock.calls[0][1]).not.toHaveProperty('phone');
+      expect(mockGateway.setDoc).toHaveBeenCalledWith(
+        'contacts/user-123',
+        expect.objectContaining({ phone: '11988888888' }),
+        { merge: true },
       );
       expect(mockGateway.setDoc).toHaveBeenCalledWith(
         'publicProfiles/user-123',
@@ -143,7 +149,7 @@ describe('UserService', () => {
       );
     });
 
-    it('saves the profile even when the phone cannot be written to contacts', async () => {
+    it('says so when the phone cannot be saved: it is kept nowhere else', async () => {
       mockGateway.getDoc.mockResolvedValue({ uid: 'user-123' });
       mockGateway.setDoc.mockImplementation((path: string) =>
         path.startsWith('contacts/')
@@ -153,10 +159,10 @@ describe('UserService', () => {
 
       await expect(
         service.updateProfile('user-123', { displayName: 'Novo Nome', phone: '11988888888' }),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow();
       expect(mockGateway.updateDoc).toHaveBeenCalledWith(
         'users/user-123',
-        expect.objectContaining({ name: 'Novo Nome', phone: '11988888888' }),
+        expect.objectContaining({ name: 'Novo Nome' }),
       );
     });
 

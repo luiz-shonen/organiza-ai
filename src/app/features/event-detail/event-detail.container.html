@@ -74,37 +74,32 @@
       />
 
       @if ((!isOwner() && !isCancelled()) || canEditEvent()) {
-        <div class="event-detail__top" [class.event-detail__top--pair]="canEditEvent()">
+        <div
+          class="event-detail__top"
+          [class.event-detail__top--pair]="canEditEvent() || guestTopRow()"
+        >
           <!--
             The guest's answer with the festive scene under it; the owner hosts the event and has
             no presence to confirm, so the scene takes the whole column beside the share panel.
           -->
           <div class="event-detail__lead">
-            @if (!isOwner()) {
-              <app-rsvp-card
-                [isConfirmed]="isUserConfirmed()"
-                [pendingApproval]="isUserPending()"
-                [isDeclined]="isDeclined()"
-                [canDecline]="!!memberUid()"
-                [bringsSomething]="checklist().length > 0"
-                [hasItems]="progress().length > 0"
-                [guestCount]="guestCount()"
-                [petCount]="petCount()"
-                [isLoading]="rsvpLoading()"
-                [guestName]="currentGuestName()"
-                [secretSanta]="mySecretSanta()"
-                [phone]="myPhone()"
-                (confirmRsvp)="onConfirmRsvp()"
-                (editRsvp)="onEditRsvp()"
-                (cancelRsvp)="onCancelRsvp($event)"
-                (declineRsvp)="onDeclineRsvp($event)"
-                (joinSanta)="onJoinSecretSantaOnly($event)"
-                (leaveSanta)="onLeaveSecretSanta()"
-              />
+            <!-- Organizers who are guests too answer here; a guest answers in the side column. -->
+            @if (!isOwner() && !guestTopRow()) {
+              <ng-container [ngTemplateOutlet]="rsvpCard" />
             }
             <!-- The owner has no presence to confirm: a small festive scene stands in for it. -->
             @if (ownerTopRow()) {
               <app-event-ornament class="event-detail__ornament event-detail__ornament--banner" />
+            }
+            <!-- A guest on a computer: who goes and the amigo oculto here, their answer beside. -->
+            @if (guestTopRow()) {
+              <ng-container [ngTemplateOutlet]="guestList" />
+              @if (showSecretSantaRoster()) {
+                <ng-container
+                  [ngTemplateOutlet]="secretSantaRoster"
+                  [ngTemplateOutletContext]="{ $implicit: event }"
+                />
+              }
             }
             @if (organizerTopRow()) {
               <ng-container [ngTemplateOutlet]="guestList" />
@@ -117,6 +112,23 @@
               }
             }
           </div>
+
+          <!-- A guest's answer ("Você está na lista!") on the side, the event's Pix under it. -->
+          @if (guestTopRow()) {
+            <div class="event-detail__side">
+              <ng-container [ngTemplateOutlet]="rsvpCard" />
+              @if (event.pixKey) {
+                <app-pix-card
+                  class="event-detail__pix--desktop"
+                  [pixKey]="event.pixKey"
+                  [pixType]="event.pixType"
+                  [purpose]="event.pixPurpose ?? null"
+                  [estimatedBudget]="event.estimatedBudget ?? null"
+                  [guestCount]="guestCount()"
+                />
+              }
+            </div>
+          }
 
           <!-- Organizers share the invite from here: link, QR code and WhatsApp. -->
           @if (canEditEvent()) {
@@ -140,42 +152,9 @@
                   [guestCount]="guestCount()"
                 />
               }
-              <!--
-                On a computer, adding someone by hand and joining the draw yourself sit here, in a
-                card of their own under the share panel; on a phone they stay in the amigo oculto.
-              -->
-              @if (showSecretSanta() && organizerTopRow()) {
-                <org-surface
-                  variant="card"
-                  class="event-detail__santa-extras"
-                  testId="secret-santa-extras-card"
-                >
-                  <org-card-header heading="Amigo oculto" />
-                  <app-secret-santa-participants
-                    show="extras"
-                    [participants]="secretSantaParticipantsView()"
-                    [knownPeople]="secretSantaKnownPeople()"
-                    [giftOptions]="!!event.secretSanta?.giftOptions"
-                    [maxGiftOptions]="event.secretSanta?.maxGiftOptions ?? 3"
-                    [drawn]="!!secretSantaDraw()"
-                    [saveNew]="saveNewSecretSantaParticipant"
-                    [self]="secretSantaSelf()"
-                    (add)="addSecretSantaParticipants([$event])"
-                  />
-                </org-surface>
-              }
             </div>
           }
         </div>
-      }
-
-      @if (secretSantaNoticeShown(); as notice) {
-        <app-notification-card
-          data-testid="event-secret-santa-notice"
-          [notification]="notice"
-          [dismissible]="false"
-          (opened)="openSecretSantaNotice($event)"
-        />
       }
 
       @if (checklist().length) {
@@ -206,7 +185,7 @@
       }
 
       <!-- The owner has "Quem vai" up beside the share panel; everyone else has it here. -->
-      @if (!organizerTopRow()) {
+      @if (!organizerTopRow() && !guestTopRow()) {
         <ng-container [ngTemplateOutlet]="guestList" />
       }
 
@@ -218,31 +197,17 @@
         />
       }
 
-      @if (showSecretSantaRoster()) {
-        <app-secret-santa-roster-card
-          [entries]="secretSantaRosterView()"
-          [giftOptions]="!!event.secretSanta?.giftOptions"
-          [rules]="event.secretSantaRules ?? null"
-          [maxGiftOptions]="event.secretSanta?.maxGiftOptions ?? 3"
-          [editableIds]="isCancelled() ? [] : myEditableSecretSantaIds()"
-          [notice]="secretSantaRosterNotice()"
-          [canJoin]="!isCancelled() && canJoinSecretSanta()"
-          [editing]="editingOwnSecretSanta()"
-          [save]="saveOwnSecretSantaEntry"
-          (join)="onJoinSecretSanta()"
-          (edit)="onEditOwnSecretSanta($event)"
-          (leave)="onLeaveOwnSecretSanta($event)"
-          (cancelEdit)="editingOwnSecretSanta.set(null)"
-          (editGift)="onEditOwnSecretSantaGift($event)"
-          (removeGift)="onRemoveOwnSecretSantaGift($event)"
-          (addGift)="onAddOwnSecretSantaGift($event)"
+      @if (showSecretSantaRoster() && !guestTopRow()) {
+        <ng-container
+          [ngTemplateOutlet]="secretSantaRoster"
+          [ngTemplateOutletContext]="{ $implicit: event }"
         />
       }
 
-      <!-- Organizers on a computer have the Pix under the share panel instead. -->
+      <!-- On a computer the Pix sits in the side column (under the share panel, or the answer). -->
       @if (event.pixKey) {
         <app-pix-card
-          [class.event-detail__pix--phone-only]="canEditEvent()"
+          [class.event-detail__pix--phone-only]="canEditEvent() || guestTopRow()"
           [pixKey]="event.pixKey"
           [pixType]="event.pixType"
           [purpose]="event.pixPurpose ?? null"
@@ -275,6 +240,7 @@
   <app-guest-list-card
     class="print-section"
     [households]="households()"
+    [expected]="event()?.expectedGuests ?? null"
     [forOrganizer]="canEdit()"
     [declines]="declinesView()"
     [hasItems]="progress().length > 0"
@@ -298,23 +264,25 @@
     [isOwner]="isOwner()"
     [locked]="isCancelled()"
     [rules]="event?.secretSantaRules ?? null"
-    [drawnAt]="secretSantaDraw()?.drawnAt ?? null"
+    [drawnAt]="secretSantaDraw()?.drawnAt ?? event?.secretSanta?.drawnAt ?? null"
+    [cancelledAt]="event?.secretSanta?.cancelledAt ?? null"
+    [swapDate]="event?.secretSanta?.swapDate ?? null"
+    [signUpsOpen]="secretSantaListOpen()"
+    [reopening]="secretSantaDrawing()"
     [links]="secretSantaLinks()"
     [outdated]="secretSantaOutdated()"
     [drawing]="secretSantaDrawing()"
     [drawDate]="event.secretSanta?.drawDate ?? null"
-    [resendingId]="secretSantaResendingId()"
     [canEditParticipants]="false"
-    [selfJoinOpen]="secretSantaSelfJoinOpen()"
+    [selfJoinOpen]="event?.secretSanta?.selfJoin !== false"
     [duplicates]="secretSantaDoubtful()"
     [busyDuplicateId]="secretSantaBusyDuplicate()"
     (selfJoinChange)="onSecretSantaSelfJoin($event)"
     (merge)="onMergeSecretSanta($event)"
     (distinct)="onDistinctSecretSanta($event)"
     (draw)="onDrawSecretSanta()"
-    (send)="onSendSecretSanta($event)"
-    (openOwn)="onOpenOwnSecretSanta($event)"
-    (resend)="onResendSecretSanta($event)"
+    (cancelDraw)="onCancelSecretSanta()"
+    (reopen)="onReopenSecretSanta()"
     (editParticipants)="onEditSecretSanta()"
   >
     <!-- Organizers manage who is in the draw right here until it is locked (drawn or draw day). -->
@@ -327,7 +295,6 @@
         [drawn]="!!secretSantaDraw()"
         [saveNew]="saveNewSecretSantaParticipant"
         [self]="secretSantaSelf()"
-        [extrasPhoneOnly]="!!split"
         (add)="addSecretSantaParticipants([$event])"
         (update)="updateSecretSantaParticipant($event)"
         (remove)="removeSecretSantaParticipant($event)"
@@ -344,7 +311,66 @@
         [giftOptions]="!!event.secretSanta?.giftOptions"
         [maxGiftOptions]="event.secretSanta?.maxGiftOptions ?? 3"
         [self]="secretSantaSelf()"
+        [links]="secretSantaLinks()"
+        [canResend]="isOwner()"
+        [canEditContacts]="canEditEvent() && !isCancelled()"
+        (linkAction)="onSecretSantaLink($event)"
+        (updateContact)="updateSecretSantaContact($event)"
       />
     }
   </app-secret-santa-card>
+</ng-template>
+
+<!-- The guest's answer: confirm, edit, "Não poderei ir", and their amigo oculto entry. -->
+<ng-template #rsvpCard>
+  <app-rsvp-card
+    [isConfirmed]="isUserConfirmed()"
+    [pendingApproval]="isUserPending()"
+    [isDeclined]="isDeclined()"
+    [canDecline]="!!memberUid()"
+    [bringsSomething]="checklist().length > 0"
+    [hasItems]="progress().length > 0"
+    [guestCount]="guestCount()"
+    [petCount]="petCount()"
+    [isLoading]="rsvpLoading()"
+    [guestName]="currentGuestName()"
+    [secretSanta]="mySecretSanta()"
+    [phone]="myPhone()"
+    (confirmRsvp)="onConfirmRsvp()"
+    (editRsvp)="onEditRsvp()"
+    (cancelRsvp)="onCancelRsvp($event)"
+    (declineRsvp)="onDeclineRsvp($event)"
+    (joinSanta)="onJoinSecretSantaOnly($event)"
+    (leaveSanta)="onLeaveSecretSanta()"
+  />
+</ng-template>
+
+<!-- The amigo oculto as a guest sees it. -->
+<ng-template #secretSantaRoster let-event>
+  <app-secret-santa-roster-card
+    [entries]="secretSantaRosterView()"
+    [selfId]="secretSantaRosterSelfId()"
+    [signUpsOpen]="!isCancelled() && secretSantaSelfJoinOpen()"
+    [drawDate]="event.secretSanta?.drawDate ?? null"
+    [drawnAt]="event.secretSanta?.drawnAt ?? null"
+    [cancelledAt]="event.secretSanta?.cancelledAt ?? null"
+    [swapDate]="event.secretSanta?.swapDate ?? null"
+    [canReveal]="!!secretSantaRevealNotice()"
+    (openReveal)="openSecretSantaRevealNotice()"
+    [giftOptions]="!!event.secretSanta?.giftOptions"
+    [rules]="event.secretSantaRules ?? null"
+    [maxGiftOptions]="event.secretSanta?.maxGiftOptions ?? 3"
+    [editableIds]="isCancelled() ? [] : myEditableSecretSantaIds()"
+    [notice]="secretSantaRosterNotice()"
+    [canJoin]="!isCancelled() && canJoinSecretSanta()"
+    [editing]="editingOwnSecretSanta()"
+    [save]="saveOwnSecretSantaEntry"
+    (join)="onJoinSecretSanta()"
+    (edit)="onEditOwnSecretSanta($event)"
+    (leave)="onLeaveOwnSecretSanta($event)"
+    (cancelEdit)="editingOwnSecretSanta.set(null)"
+    (editGift)="onEditOwnSecretSantaGift($event)"
+    (removeGift)="onRemoveOwnSecretSantaGift($event)"
+    (addGift)="onAddOwnSecretSantaGift($event)"
+  />
 </ng-template>

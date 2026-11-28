@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import type { GuestDecline, ManualGuestInput } from '../../../../core/models';
 import type { KnownPerson } from '../../../../core/utils/known-people.utils';
 import {
@@ -16,7 +17,9 @@ import {
   OrgExpansionPanelComponent,
   OrgIconButtonComponent,
   OrgIconComponent,
+  OrgMenuComponent,
   OrgSurfaceComponent,
+  type OrgMenuAction,
   OrgTooltipComponent,
 } from '../../../../shared/ui';
 import {
@@ -28,12 +31,13 @@ import {
  * "Quem vai" on the event page: one panel per confirmed household, like "Levar familiares?",
  * with each person (the guest, their family, their companions) and what they bring. Organizers
  * also see phones, the declines, and the PDF / print actions in the header, and put people on the
- * list by hand ("Adicionar alguém à mão"), who they edit and remove from the family's panel.
+ * list by hand ("Adicionar alguém à mão"), who they edit and remove from icons beside the name.
  */
 @Component({
   selector: 'app-guest-list-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     OrgAvatarComponent,
     OrgBottomSheetComponent,
     OrgButtonComponent,
@@ -41,6 +45,7 @@ import {
     OrgExpansionPanelComponent,
     OrgIconButtonComponent,
     OrgIconComponent,
+    OrgMenuComponent,
     OrgSurfaceComponent,
     OrgTooltipComponent,
     ManualGuestFormComponent,
@@ -50,6 +55,8 @@ import {
 })
 export class GuestListCardComponent {
   readonly households = input.required<readonly GuestHousehold[]>();
+  /** How many people the organizer expects (the event's "Convidados esperados"), if set. */
+  readonly expected = input<number | null>(null);
   /** Organizers only: phones, "Não poderão ir", PDF and print. */
   readonly forOrganizer = input(false);
   readonly declines = input<readonly GuestDecline[]>([]);
@@ -86,6 +93,23 @@ export class GuestListCardComponent {
 
   /** The drawer: 'new' to add someone, or the hand-added household being edited. */
   protected readonly manualSheet = signal<'new' | GuestHousehold | null>(null);
+
+  /** "Mais opções" (⋮) on someone added by hand. */
+  protected readonly manualMenu: readonly OrgMenuAction[] = [
+    { id: 'edit', label: 'Editar', icon: 'edit', testId: 'guest-manual-edit-btn' },
+    {
+      id: 'remove',
+      label: 'Remover da lista',
+      icon: 'delete_outline',
+      tone: 'danger',
+      testId: 'guest-manual-remove-btn',
+    },
+  ];
+
+  protected onManualAction(action: string, household: GuestHousehold): void {
+    if (action === 'edit') this.manualSheet.set(household);
+    else if (action === 'remove') this.removeManual.emit(household);
+  }
   protected readonly editingManual = computed(() => {
     const sheet = this.manualSheet();
     return sheet && sheet !== 'new' ? sheet : null;
@@ -126,28 +150,55 @@ export class GuestListCardComponent {
   protected readonly pets = computed(() =>
     this.households().reduce((total, household) => total + (household.pets ?? 0), 0),
   );
-  /** Under the heading: how many answered (and the pets), the count of people in the pill. */
+  /**
+   * Under the heading, something the count does not say: how far it is from the people the
+   * organizer expects ("Faltam 14 dos 30 esperados"), or, with no number expected, when the
+   * last answer came ("Última confirmação ontem"); and the pets, which go too.
+   */
   protected readonly summary = computed(() => {
-    // The host is listed, but did not answer.
-    const families = this.households().filter((household) => !household.host).length;
-    const answered =
-      families === 0
-        ? 'Ninguém respondeu ainda'
-        : families === 1
-          ? '1 família respondeu'
-          : `${families} famílias responderam`;
-    return this.pets() ? `${answered} · ${petsLabel(this.pets())}` : answered;
+    const parts = [this.expectedLine() || this.lastAnswerLine()];
+    if (this.pets()) parts.push(petsLabel(this.pets()));
+    return parts.filter(Boolean).join(' · ');
   });
+
+  private expectedLine(): string {
+    const expected = this.expected();
+    if (!expected || expected <= 0) return '';
+    const people = this.people();
+    if (people < expected) {
+      const missing = expected - people;
+      return `${missing === 1 ? 'Falta 1' : `Faltam ${missing}`} dos ${expected} esperados`;
+    }
+    return people === expected
+      ? `Os ${expected} esperados confirmaram`
+      : `${people - expected} além dos ${expected} esperados`;
+  }
+
+  /** "Última confirmação hoje / ontem / há 3 dias / em 02/11": the newest answer. */
+  private lastAnswerLine(): string {
+    const latest = this.households()
+      .filter((household) => !household.host && household.confirmedAt)
+      .map((household) => new Date(household.confirmedAt!))
+      .filter((date) => !isNaN(date.getTime()))
+      .sort((a, b) => b.getTime() - a.getTime())[0];
+    if (!latest) return '';
+    const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const days = Math.round((day(new Date()).getTime() - day(latest).getTime()) / 86_400_000);
+    const when =
+      days <= 0
+        ? 'hoje'
+        : days === 1
+          ? 'ontem'
+          : days < 30
+            ? `há ${days} dias`
+            : `em ${latest.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+    return `Última confirmação ${when}`;
+  }
 
   /** Beside the guest's name: "+2 · 3 itens", short enough for a phone. */
   /** Something to open: who comes with them, or what they bring (or not) from the list. */
   protected hasDetails(household: GuestHousehold): boolean {
-    return (
-      household.members.length > 1 ||
-      household.bring.length > 0 ||
-      this.hasItems() ||
-      this.canManage(household)
-    );
+    return household.members.length > 1 || household.bring.length > 0 || this.hasItems();
   }
 
   /** The mark on the avatar of who organizes: a crown for the owner, a handshake for a helper. */
@@ -157,7 +208,7 @@ export class GuestListCardComponent {
     return null;
   }
 
-  /** Someone added by hand: the organizers edit and remove them from their panel. */
+  /** Someone added by hand: the organizers edit and remove them from icons beside the name. */
   protected canManage(household: GuestHousehold): boolean {
     return this.forOrganizer() && !!household.manual && !!this.saveManual();
   }

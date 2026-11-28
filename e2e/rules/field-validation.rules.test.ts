@@ -130,6 +130,11 @@ describe('RSVP fields', () => {
     await assertSucceeds(setDoc(doc(db(), 'events/event-1/guests/guest-1'), primary));
   });
 
+  it('accepts an answer by account with no name or phone: profile and contacts have them', async () => {
+    const { name: _name, phone: _phone, ...byAccount } = primary;
+    await assertSucceeds(setDoc(doc(db(), 'events/event-1/guests/guest-1'), byAccount));
+  });
+
   it('rejects markup in the name and a phone that is too long or not digits', async () => {
     const path = 'events/event-1/guests/guest-1';
     await assertFails(setDoc(doc(db(), path), { ...primary, name: '<img src=x>' }));

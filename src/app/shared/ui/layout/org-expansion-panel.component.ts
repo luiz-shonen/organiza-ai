@@ -21,5 +21,10 @@ export class OrgExpansionPanelComponent {
   public readonly prominent = input(false);
   /** No frame: a row in a list split by fine rules, not a box of its own. */
   public readonly plain = input(false);
+  /**
+   * The title grows to hold what is in it (e.g. a name with a line under it), with the same air
+   * above and below, instead of Material's fixed height.
+   */
+  public readonly fitContent = input(false);
   public readonly expanded = model(false);
 }

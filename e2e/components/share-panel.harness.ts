@@ -9,7 +9,7 @@ export class SharePanelHarness {
   readonly qrCanvas: Locator;
   readonly whatsappBtn: Locator;
   readonly copyLinkBtn: Locator;
-  readonly inviteEmailInput: Locator;
+  readonly inviteNameInput: Locator;
   readonly sendInviteBtn: Locator;
 
   constructor(page: Page, rootLocator?: Locator) {
@@ -39,15 +39,8 @@ export class SharePanelHarness {
       .or(this.panelRoot.getByRole('button', { name: /Copiar Link/i }))
       .or(page.locator('button[aria-label*="Copiar link"], button:has-text("Copiar Link")'));
 
-    this.inviteEmailInput = page
-      .getByTestId('collaborator-email-input')
-      .or(page.getByTestId('invite-email-input'))
-      .or(page.getByLabel(/Email do colaborador/i))
-      .or(
-        page.locator(
-          '.collaborator-dialog input[type="email"], input[placeholder*="amigo@exemplo.com"], input[type="email"]',
-        ),
-      );
+    // "Convidar colaboradores" picks, by name, a guest who confirmed with an account.
+    this.inviteNameInput = page.getByTestId('collaborator-name-input');
 
     this.sendInviteBtn = page
       .getByTestId('collaborator-invite-submit')
@@ -95,11 +88,11 @@ export class SharePanelHarness {
   }
 
   /**
-   * Invites a collaborator by entering their email and submitting the invite form.
-   * If the collaborator dialog is not yet open, attempts to trigger it via the collaborator button.
+   * Invites a collaborator by typing their name and picking them among the confirmed guests.
+   * If the collaborator drawer is not yet open, attempts to trigger it via the collaborator button.
    */
-  async inviteCollaborator(email: string): Promise<void> {
-    if (!(await this.inviteEmailInput.isVisible())) {
+  async inviteCollaborator(name: string): Promise<void> {
+    if (!(await this.inviteNameInput.isVisible())) {
       const triggerBtn = this.page
         .getByTestId('open-collaborators-btn')
         .or(this.page.locator('.editor__collab-btn, button:has-text("Colaboradores")'));
@@ -107,7 +100,8 @@ export class SharePanelHarness {
         await triggerBtn.click();
       }
     }
-    await this.inviteEmailInput.fill(email);
+    await this.inviteNameInput.fill(name);
+    await this.page.getByRole('option', { name }).click();
     await this.sendInviteBtn.click();
   }
 }

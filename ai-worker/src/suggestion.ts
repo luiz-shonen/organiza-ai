@@ -140,11 +140,13 @@ function plain(value: unknown, max: number): string {
  * already on the list. Throws when it is not the JSON asked for, so the next model is tried.
  */
 export function parseSuggestion(text: string, input: SuggestionInput): Suggestion {
-  const cleaned = text
-    .trim()
-    .replace(/^```(?:json)?/i, '')
-    .replace(/```$/, '');
-  const raw = JSON.parse(cleaned) as { items?: unknown; tip?: unknown };
+  // Some models think aloud (<think>…</think>) or wrap the JSON in a fence or a sentence: only
+  // the object itself is read.
+  const unthought = text.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const start = unthought.indexOf('{');
+  const end = unthought.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('no JSON in the answer');
+  const raw = JSON.parse(unthought.slice(start, end + 1)) as { items?: unknown; tip?: unknown };
   if (!raw || !Array.isArray(raw.items)) throw new Error('no items in the answer');
   const taken = new Set(input.items.map(normalize));
   const items: SuggestedItem[] = [];

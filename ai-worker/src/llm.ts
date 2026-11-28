@@ -15,7 +15,27 @@ export class AllBusyError extends Error {
   }
 }
 
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 12_000;
+/**
+ * Room for the answer. Today's models think before answering and the thinking counts against
+ * this cap: at 2048 a Gemini 3.8 Flash thinking at its default level ran out before the JSON
+ * ended, so every answer failed to parse and the app said "busy".
+ */
+const MAX_OUTPUT_TOKENS = 8192;
+
+/** Gemini 3.x: the least thinking each model accepts; a list of items needs none. */
+function geminiThinking(model: string): { thinkingLevel: string } | null {
+  if (!/^gemini-3/.test(model)) return null;
+  // 3.8 Flash has no "minimal"; the others (3.6 Flash, the Flash-Lites) do.
+  return { thinkingLevel: /^gemini-3\.8/.test(model) ? 'low' : 'minimal' };
+}
+
+/** Groq's reasoning models: the least reasoning each accepts. */
+function groqReasoning(model: string): string | null {
+  if (model.startsWith('openai/gpt-oss')) return 'low';
+  if (model.startsWith('qwen/')) return 'none';
+  return null;
+}
 
 function models(list: string | undefined): string[] {
   return (list ?? '')
@@ -36,29 +56,69 @@ async function postJson(
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
+    throw new HttpError(response.status, detail);
+  }
   return response.json();
+}
+
+/** A provider's error, with the start of its body in the log ("model_decommissioned"…). */
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(`HTTP ${status}${detail ? ` ${detail}` : ''}`);
+  }
+}
+
+/**
+ * Asks with the thinking setting, and once more without it if the model refuses the request
+ * (400): a setting a model does not take must not cost us that model.
+ */
+async function withoutExtrasOn400<T>(
+  ask: (extras: boolean) => Promise<T>,
+  hasExtras: boolean,
+): Promise<T> {
+  try {
+    return await ask(hasExtras);
+  } catch (error) {
+    if (hasExtras && error instanceof HttpError && error.status === 400) return ask(false);
+    throw error;
+  }
 }
 
 function gemini(model: string, apiKey: string): Provider {
   return {
     name: `gemini:${model}`,
     async ask(system, user, fetcher) {
-      const body = (await postJson(
-        fetcher,
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        { 'x-goog-api-key': apiKey },
-        {
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.4,
-            maxOutputTokens: 2048,
-          },
-        },
-      )) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      const text = body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('');
+      const thinking = geminiThinking(model);
+      const body = (await withoutExtrasOn400(
+        (extras) =>
+          postJson(
+            fetcher,
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+            { 'x-goog-api-key': apiKey },
+            {
+              systemInstruction: { parts: [{ text: system }] },
+              contents: [{ role: 'user', parts: [{ text: user }] }],
+              generationConfig: {
+                responseMimeType: 'application/json',
+                temperature: 0.4,
+                maxOutputTokens: MAX_OUTPUT_TOKENS,
+                ...(extras && thinking ? { thinkingConfig: thinking } : {}),
+              },
+            },
+          ),
+        !!thinking,
+      )) as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      };
+      const text = body.candidates?.[0]?.content?.parts
+        ?.filter((part) => !part.thought)
+        .map((part) => part.text ?? '')
+        .join('');
       if (!text) throw new Error('empty answer');
       return text;
     },
@@ -69,20 +129,26 @@ function groq(model: string, apiKey: string): Provider {
   return {
     name: `groq:${model}`,
     async ask(system, user, fetcher) {
-      const body = (await postJson(
-        fetcher,
-        'https://api.groq.com/openai/v1/chat/completions',
-        { authorization: `Bearer ${apiKey}` },
-        {
-          model,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user },
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.4,
-          max_tokens: 1024,
-        },
+      const reasoning = groqReasoning(model);
+      const body = (await withoutExtrasOn400(
+        (extras) =>
+          postJson(
+            fetcher,
+            'https://api.groq.com/openai/v1/chat/completions',
+            { authorization: `Bearer ${apiKey}` },
+            {
+              model,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: user },
+              ],
+              response_format: { type: 'json_object' },
+              temperature: 0.4,
+              max_tokens: MAX_OUTPUT_TOKENS,
+              ...(extras && reasoning ? { reasoning_effort: reasoning } : {}),
+            },
+          ),
+        !!reasoning,
       )) as { choices?: { message?: { content?: string } }[] };
       const text = body.choices?.[0]?.message?.content;
       if (!text) throw new Error('empty answer');

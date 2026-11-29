@@ -9,6 +9,7 @@ import { FirestoreGateway } from './firestore.gateway';
 const RELAY = 'https://organizaai-ai.test.workers.dev';
 const INPUT = { category: 'Churrasco', people: 20, items: ['Carvão'] };
 const SUGGESTION = {
+  menu: [],
   items: [{ name: 'Picanha', quantity: 6, unit: 'kg', reason: 'carne principal' }],
   tip: 'Gelo no dia.',
 };

@@ -103,7 +103,7 @@ import {
 import { ItemListCardComponent } from './components/item-list-card/item-list-card.component';
 import { AiSuggestionCardComponent } from '../../shared/components/ai-suggestion-card/ai-suggestion-card.component';
 import { AiSuggestionService } from '../../core/services/ai-suggestion.service';
-import { isAiSuggestionDue } from '../../core/utils/ai-suggestion.utils';
+import { eventDayCount, isAiSuggestionDue } from '../../core/utils/ai-suggestion.utils';
 import type { AiSuggestedItem } from '../../core/models';
 import { PixCardComponent } from './components/pix-card/pix-card.component';
 import { FamilyChecklistCardComponent } from './components/family-checklist-card/family-checklist-card.component';
@@ -1128,6 +1128,7 @@ export class EventDetailContainer implements OnInit {
       category: event.category || event.title,
       people: Math.max(event.expectedGuests, this.guestCount()),
       items: this.itemNames(),
+      days: eventDayCount(event.date, event.endDate),
     });
   }
 

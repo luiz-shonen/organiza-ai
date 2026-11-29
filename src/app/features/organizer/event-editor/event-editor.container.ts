@@ -46,6 +46,7 @@ import {
   toDrawDate,
   countGuests,
   splitGuestsByApproval,
+  eventDayCount,
   isAiSuggestionDue,
 } from '../../../core/utils';
 import { AiSuggestionService } from '../../../core/services/ai-suggestion.service';
@@ -244,6 +245,7 @@ export class EventEditorContainer implements OnInit {
       category: event.category || event.title,
       people: Math.max(event.expectedGuests, this.confirmedPeople()),
       items: this.itemNames(),
+      days: eventDayCount(event.date, event.endDate),
     });
   }
 

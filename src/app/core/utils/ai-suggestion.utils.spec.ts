@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aiSuggestionThreshold,
+  eventDayCount,
   isAiSuggestionDue,
   suggestionKey,
   toAiSuggestion,
@@ -19,11 +20,41 @@ const KEY_CASES = [
     'churrasco_20p_d99ebc22',
   ],
   [{ category: 'Festa Junina', people: 3, items: ['Pipoca'] }, 'festa-junina_5p_f3b5c6fb'],
+  // Several days: the menu covers each one, so they are part of the key (a week at most).
+  [{ category: 'Acampamento', people: 10, items: [], days: 5 }, 'acampamento_10p_vazio_5d'],
+  [{ category: 'Acampamento', people: 10, items: [], days: 12 }, 'acampamento_10p_vazio_7d'],
+  [{ category: 'Acampamento', people: 10, items: [], days: 1 }, 'acampamento_10p_vazio'],
 ] as const;
 
 describe('suggestionKey', () => {
   it.each(KEY_CASES)('%o → %s', (input, key) => {
     expect(suggestionKey(input)).toBe(key);
+  });
+});
+
+describe('eventDayCount', () => {
+  it('counts both ends, and 1 with no end date', () => {
+    expect(eventDayCount('2026-12-23T19:00:00', '2026-12-27T12:00:00')).toBe(5);
+    expect(eventDayCount('2026-12-23T19:00:00', '2026-12-23T23:00:00')).toBe(1);
+    expect(eventDayCount('2026-12-23T19:00:00', null)).toBe(1);
+  });
+});
+
+describe('toAiSuggestion menu', () => {
+  it('reads the cached menu in day order and an older answer without one', () => {
+    const suggestion = toAiSuggestion({
+      items: [],
+      tip: '',
+      menu: [
+        { day: 2, dishes: [{ meal: 'Jantar', name: 'Arroz carreteiro', uses: ['Arroz'] }] },
+        { day: 1, dishes: [{ meal: 'Almoço', name: 'Feijoada', uses: [] }, { name: '' }] },
+      ],
+    });
+    expect(suggestion?.menu).toEqual([
+      { day: 1, dishes: [{ meal: 'Almoço', name: 'Feijoada', uses: [] }] },
+      { day: 2, dishes: [{ meal: 'Jantar', name: 'Arroz carreteiro', uses: ['Arroz'] }] },
+    ]);
+    expect(toAiSuggestion({ items: [], tip: '' })?.menu).toEqual([]);
   });
 });
 
@@ -54,6 +85,7 @@ describe('toAiSuggestion', () => {
         tip: 'Gelo no dia.',
       }),
     ).toEqual({
+      menu: [],
       items: [
         { name: 'Carvão', quantity: 3, unit: 'sacos', reason: 'para a churrasqueira' },
         { name: 'Farofa', quantity: 2, unit: 'potes', reason: '' },

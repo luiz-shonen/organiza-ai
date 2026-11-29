@@ -21,8 +21,20 @@ Organizers say how many people they expect ("Quantas pessoas você espera?", `ex
 optional, 1 to 999). Once 70% of that number confirmed (people, pets aside, approved only when
 the event asks for approval), the card "O que pode faltar?" shows to the owner and the
 collaborators, on the event page and in the editor's "Itens" step, until the event starts. It
-lists what may be missing, each complete (name, quantity, unit, why) with "Adicionar"; an item
-already on the list reads "Na lista".
+shows a **menu** first ("Cardápio sugerido"), then what may be missing, each complete (name,
+quantity, unit, why) with "Adicionar"; an item already on the list reads "Na lista".
+
+## The menu
+
+- The request carries how many days the event lasts (`days`, from `date` to `endDate`, both ends
+  counted; a week at most, `AI_MENU_MAX_DAYS` / `MAX_MENU_DAYS`). One day → the party's menu, no
+  day titles; several → one block per day, "Dia 2 · dom., 24/12".
+- The prompt builds dishes from what is already on the list ("Usa da lista: Feijão preto,
+  Arroz"); with an empty list, simple well-known recipes anyway. Their missing ingredients come
+  in "items", reason "Para: <prato>", with "Adicionar" like any other (up to 15 items).
+- `uses` keeps only names that really are on the list (as written there); the cache key adds the
+  days (`acampamento_10p_vazio_5d`) so a week never reuses a one-day answer; one-day keys are
+  unchanged. Answers cached before the menu read as an empty menu.
 
 With no number yet (left empty, or an event from before the field), the owner sees the same card
 asking "Quantas pessoas você espera?" once at least 1 person confirmed. It saves the very same

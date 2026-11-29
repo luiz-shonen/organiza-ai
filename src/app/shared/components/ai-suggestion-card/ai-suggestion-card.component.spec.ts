@@ -6,6 +6,7 @@ import { AiSuggestionCardComponent } from './ai-suggestion-card.component';
 const READY: AiSuggestionState = {
   status: 'ready',
   suggestion: {
+    menu: [],
     items: [
       { name: 'Carvão', quantity: 3, unit: 'sacos', reason: 'para a churrasqueira' },
       { name: 'Gelo', quantity: 4, unit: 'sacos', reason: 'bebidas geladas' },
@@ -20,6 +21,7 @@ function render(inputs: {
   used?: number;
   existingNames?: string[];
   expected?: number | null;
+  startDate?: string | null;
 }) {
   const fixture = TestBed.createComponent(AiSuggestionCardComponent);
   fixture.componentRef.setInput('state', inputs.state);
@@ -27,6 +29,7 @@ function render(inputs: {
   fixture.componentRef.setInput('confirmed', 14);
   fixture.componentRef.setInput('expected', inputs.expected === undefined ? 20 : inputs.expected);
   fixture.componentRef.setInput('existingNames', inputs.existingNames ?? []);
+  fixture.componentRef.setInput('startDate', inputs.startDate ?? null);
   fixture.detectChanges();
   const host = fixture.nativeElement as HTMLElement;
   const byTestId = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`);
@@ -34,6 +37,46 @@ function render(inputs: {
 }
 
 describe('AiSuggestionCardComponent', () => {
+  it('shows the menu day by day, with each date and what it uses from the list', () => {
+    const week: AiSuggestionState = {
+      ...READY,
+      suggestion: {
+        ...READY.suggestion!,
+        menu: [
+          {
+            day: 1,
+            dishes: [{ meal: 'Almoço', name: 'Feijoada', uses: ['Feijão preto', 'Arroz'] }],
+          },
+          { day: 2, dishes: [{ meal: 'Jantar', name: 'Arroz carreteiro', uses: [] }] },
+        ],
+      },
+    };
+    const { byTestId } = render({ state: week, startDate: '2026-12-23T12:00:00' });
+    const menu = byTestId('ai-suggestion-menu')[0].textContent ?? '';
+    expect(menu).toContain('Feijoada');
+    expect(menu).toContain('Usa da lista: Feijão preto, Arroz');
+    const days = [...byTestId('ai-suggestion-day')].map((d) => d.textContent?.trim());
+    expect(days).toEqual([
+      expect.stringMatching(/^Dia 1 · .+, 23\/12$/),
+      expect.stringMatching(/^Dia 2 · .+, 24\/12$/),
+    ]);
+    // What is missing for it still comes with "Adicionar".
+    expect(byTestId('ai-suggestion-add')).toHaveLength(2);
+  });
+
+  it('shows a one-day party menu without day titles', () => {
+    const party: AiSuggestionState = {
+      ...READY,
+      suggestion: {
+        ...READY.suggestion!,
+        menu: [{ day: 1, dishes: [{ meal: 'Petiscos', name: 'Pão de alho', uses: [] }] }],
+      },
+    };
+    const { byTestId } = render({ state: party });
+    expect(byTestId('ai-suggestion-menu')[0].textContent).toContain('Pão de alho');
+    expect(byTestId('ai-suggestion-day')).toHaveLength(0);
+  });
+
   it('says how many of the 3 suggestions the event has left', () => {
     const { byTestId } = render({ state: READY, used: 1 });
     expect(byTestId('ai-suggestion-remaining')[0].textContent).toContain(

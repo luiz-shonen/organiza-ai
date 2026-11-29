@@ -50,6 +50,8 @@ export class AiSuggestionCardComponent {
   public readonly savingExpected = input(false);
   /** Names already on the list: their suggestion shows "Adicionado". */
   public readonly existingNames = input<readonly string[]>([]);
+  /** The event's first day (ISO): each day of the menu says its date ("Dia 2 · dom., 24/12"). */
+  public readonly startDate = input<string | null>(null);
   public readonly generate = output<void>();
   public readonly add = output<AiSuggestedItem>();
   public readonly expectedSave = output<number>();
@@ -84,6 +86,20 @@ export class AiSuggestionCardComponent {
       ? `Resta 1 de ${this.limit} sugestões para este evento.`
       : `Restam ${left} de ${this.limit} sugestões para este evento.`;
   });
+
+  /** The menu's days; a one-day party has a single, untitled one. */
+  protected readonly menu = computed(() => this.suggestion()?.menu ?? []);
+  protected readonly menuByDay = computed(() => this.menu().length > 1 || this.menu()[0]?.day > 1);
+
+  /** "Dia 2 · dom., 24/12", or "Dia 2" without the event's date. */
+  protected dayLabel(day: number): string {
+    const start = new Date(this.startDate() ?? '');
+    if (isNaN(start.getTime())) return `Dia ${day}`;
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + day - 1);
+    const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short' });
+    const dayMonth = date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    return `Dia ${day} · ${weekday}, ${dayMonth}`;
+  }
 
   protected isAdded(item: AiSuggestedItem): boolean {
     return this.onList().has(suggestedItemKey(item));

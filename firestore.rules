@@ -501,9 +501,12 @@ service cloud.firestore {
       allow get: if isAccountHolder();
       allow create: if isAccountHolder()
                     && key.size() <= 120
-                    && request.resource.data.keys().hasOnly(['items', 'tip', 'category', 'people', 'provider', 'createdAt'])
+                    && request.resource.data.keys().hasOnly(['items', 'menu', 'tip', 'category', 'people', 'provider', 'createdAt'])
                     && request.resource.data.items is list
-                    && request.resource.data.items.size() <= 10
+                    && request.resource.data.items.size() <= 15
+                    // The menu, a day per entry: a week at most (ai-worker MAX_MENU_DAYS).
+                    && request.resource.data.get('menu', []) is list
+                    && request.resource.data.get('menu', []).size() <= 7
                     && isPlainText(request.resource.data.get('tip', ''), 200)
                     && isPlainText(request.resource.data.category, 60)
                     && request.resource.data.people is int

@@ -73,6 +73,65 @@
   min-block-size: var(--org-touch);
 }
 
+// "Cardápio sugerido": a day per block, each dish on its own line, its meal in small caps.
+.ai-card__menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--org-space-sm);
+}
+
+.ai-card__section {
+  color: var(--org-on-surface);
+  font-size: var(--org-font-size-sm);
+  font-weight: var(--org-font-weight-semibold);
+  margin: var(--org-space-xs) 0 0;
+}
+
+.ai-card__day {
+  border-inline-start: 2px solid var(--org-outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: var(--org-space-2xs);
+  padding-inline-start: var(--org-space-sm);
+}
+
+.ai-card__day-title {
+  color: var(--org-primary);
+  font-size: var(--org-font-size-xs);
+  font-weight: var(--org-font-weight-semibold);
+  margin: 0;
+}
+
+.ai-card__dishes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--org-space-2xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ai-card__dish-name {
+  color: var(--org-on-surface);
+  font-size: var(--org-font-size-sm);
+  margin: 0;
+}
+
+.ai-card__meal {
+  color: var(--org-on-surface-variant);
+  font-size: var(--org-font-size-xs);
+  font-weight: var(--org-font-weight-semibold);
+  letter-spacing: var(--org-letter-spacing-label);
+  margin-inline-end: var(--org-space-2xs);
+  text-transform: uppercase;
+}
+
+.ai-card__uses {
+  color: var(--org-on-surface-variant);
+  font-size: var(--org-font-size-xs);
+  margin: 0;
+}
+
 .ai-card__footer {
   align-items: center;
   display: flex;

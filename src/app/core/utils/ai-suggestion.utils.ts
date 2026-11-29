@@ -1,5 +1,7 @@
 import {
+  AI_MENU_MAX_DAYS,
   AI_SUGGESTION_THRESHOLD,
+  type AiMenuDay,
   type AiSuggestedItem,
   type AiSuggestion,
   type AiSuggestionInput,
@@ -32,7 +34,26 @@ export function suggestionKey(input: AiSuggestionInput): string {
   const category = normalizeForAi(input.category).slice(0, 40) || 'evento';
   const people = Math.min(999, Math.max(5, Math.ceil(input.people / 5) * 5));
   const names = [...new Set(input.items.map(normalizeForAi).filter(Boolean))].sort();
-  return `${category}_${people}p_${names.length ? fnv1a(names.join('|')) : 'vazio'}`;
+  const days = aiMenuDays(input.days);
+  const list = names.length ? fnv1a(names.join('|')) : 'vazio';
+  return `${category}_${people}p_${list}${days > 1 ? `_${days}d` : ''}`;
+}
+
+/** The days the menu covers: 1 to a week (the same as ai-worker's `menuDays`). */
+export function aiMenuDays(days: number | null | undefined): number {
+  return Math.min(AI_MENU_MAX_DAYS, Math.max(1, Math.round(days ?? 1)));
+}
+
+/**
+ * How many days the event lasts, counting both ends (23 to 27 → 5), in local days; 1 with no
+ * end date or an end on the same day.
+ */
+export function eventDayCount(date: string, endDate?: string | null): number {
+  const start = new Date(date);
+  const end = new Date(endDate ?? '');
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return 1;
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.max(1, Math.round((day(end) - day(start)) / 86_400_000) + 1);
 }
 
 /** How many confirmed people bring the assistant up: 70% of the expected, rounded up. */
@@ -68,12 +89,43 @@ export function toAiSuggestion(data: unknown): AiSuggestion | null {
         item.quantity >= 1 &&
         typeof item.unit === 'string',
     )
-    .slice(0, 10)
+    .slice(0, 15)
     .map((item) => ({
       name: item.name.slice(0, 60),
       quantity: Math.min(999, item.quantity),
       unit: item.unit.slice(0, 20),
       reason: typeof item.reason === 'string' ? item.reason.slice(0, 120) : '',
     }));
-  return { items: clean, tip: typeof tip === 'string' ? tip.slice(0, 200) : '' };
+  return {
+    menu: toAiMenu((data as { menu?: unknown }).menu),
+    items: clean,
+    tip: typeof tip === 'string' ? tip.slice(0, 200) : '',
+  };
+}
+
+/** The cached menu, checked again on read: days in order, dishes with a name. */
+function toAiMenu(value: unknown): AiMenuDay[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (entry): entry is { day: number; dishes: unknown } =>
+        !!entry && Number.isInteger(entry.day) && entry.day >= 1 && Array.isArray(entry.dishes),
+    )
+    .slice(0, AI_MENU_MAX_DAYS)
+    .map((entry) => ({
+      day: entry.day,
+      dishes: (entry.dishes as Record<string, unknown>[])
+        .filter((dish) => !!dish && typeof dish['name'] === 'string' && !!dish['name'].trim())
+        .slice(0, 4)
+        .map((dish) => ({
+          meal: typeof dish['meal'] === 'string' ? dish['meal'].slice(0, 20) : '',
+          name: String(dish['name']).slice(0, 60),
+          uses: (Array.isArray(dish['uses']) ? dish['uses'] : [])
+            .filter((use): use is string => typeof use === 'string')
+            .slice(0, 6)
+            .map((use) => use.slice(0, 60)),
+        })),
+    }))
+    .filter((entry) => entry.dishes.length > 0)
+    .sort((a, b) => a.day - b.day);
 }

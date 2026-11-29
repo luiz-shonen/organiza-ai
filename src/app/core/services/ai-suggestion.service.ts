@@ -42,6 +42,12 @@ function errorMessage(status: number, body: Record<string, unknown>): string {
   if (body['error'] === 'hour-limit') return hourLimitMessage(body['retryAt']);
   if (body['error'] === 'limit') return 'Limite de sugestões atingido. Tente de novo mais tarde.';
   if (body['error'] === 'retry') return 'Não deu certo desta vez. Tente de novo.';
+  if (body['error'] === 'event-missing') return 'Não encontramos este evento. Recarregue a página.';
+  if (body['error'] === 'bad-input') return 'Algo nos dados do evento impediu a sugestão.';
+  if (body['error'] === 'no-account') return 'Entre na sua conta de novo para pedir sugestões.';
+  if (body['error'] === 'read-failed') {
+    return 'Não conseguimos ler o evento agora. Tente de novo em instantes.';
+  }
   if (status === 401 || status === 403) return 'Só quem organiza o evento pede sugestões.';
   return AI_BUSY_MESSAGE;
 }
@@ -62,6 +68,18 @@ export class AiSuggestionService {
   private readonly states = signal<Readonly<Record<string, AiSuggestionState>>>({});
   /** The last request that finished; the app shell turns it into a toast. */
   readonly lastDone = signal<AiSuggestionDone | null>(null);
+
+  /**
+   * Testing on localhost as a super admin: no limit and no cache (the relay does the same for
+   * them, and only for them). Anyone else, anywhere, keeps the limits.
+   */
+  testMode(): boolean {
+    return (
+      typeof location !== 'undefined' &&
+      location.hostname === 'localhost' &&
+      this.auth.isSuperAdmin()
+    );
+  }
 
   /** False while the relay is not deployed: the assistant does not show at all. */
   isAvailable(): boolean {
@@ -109,7 +127,10 @@ export class AiSuggestionService {
 
   private async run(eventId: string, input: AiSuggestionInput): Promise<AiSuggestion> {
     const key = suggestionKey(input);
-    const cached = toAiSuggestion(await this.gateway.getDoc(`ai_cache/${key}`).catch(() => null));
+    // A test asks the assistant every time, to see what a change in the prompt gives.
+    const cached = this.testMode()
+      ? null
+      : toAiSuggestion(await this.gateway.getDoc(`ai_cache/${key}`).catch(() => null));
     if (cached) {
       // Kept on the event so it shows again after a reload; costs nothing if it fails.
       this.gateway.updateDoc(`events/${eventId}`, { aiSuggestionKey: key }).catch(() => undefined);
@@ -129,12 +150,18 @@ export class AiSuggestionService {
         },
         body: JSON.stringify({ eventId, input }),
       });
-    } catch {
+    } catch (error) {
+      // Never reached the relay (offline, blocked): said in the console, apart from "busy".
+      console.warn('[Organiza AI] sem resposta do assistente', error);
       throw new Error(AI_BUSY_MESSAGE);
     }
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     const suggestion = response.ok ? toAiSuggestion(body['suggestion']) : null;
-    if (!suggestion) throw new Error(errorMessage(response.status, body));
+    if (!suggestion) {
+      // The relay's code ("busy", "read-failed"…) and what came with it, to find the cause.
+      console.warn('[Organiza AI]', response.status, body['error'] ?? 'resposta-invalida', body);
+      throw new Error(errorMessage(response.status, body));
+    }
     return suggestion;
   }
 

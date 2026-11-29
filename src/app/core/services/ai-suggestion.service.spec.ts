@@ -43,7 +43,10 @@ describe('AiSuggestionService', () => {
         { provide: FirestoreGateway, useValue: gateway },
         {
           provide: AuthService,
-          useValue: { currentUser: signal({ getIdToken: async () => 'id-token' }) },
+          useValue: {
+            currentUser: signal({ getIdToken: async () => 'id-token' }),
+            isSuperAdmin: signal(false),
+          },
         },
       ],
     });

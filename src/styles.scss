@@ -147,6 +147,15 @@ html {
   }
 }
 
+// The side drawer's slide (org-bottom-sheet--side, from a tablet up): global, because a
+// component's @keyframes used inside a media query is not renamed in the production build.
+@keyframes org-drawer-in {
+  from {
+    opacity: 0;
+    translate: 32px 0;
+  }
+}
+
 // A card that opens its event when tapped anywhere (CardLinkDirective); what sits inside it
 // and does something of its own (a panel, a checklist) keeps its usual cursor.
 .app-card-link {

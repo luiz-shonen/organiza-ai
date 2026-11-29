@@ -64,12 +64,8 @@
   }
 }
 
-@keyframes org-drawer-in {
-  from {
-    opacity: 0;
-    translate: 32px 0;
-  }
-}
+// `org-drawer-in` lives in styles.scss: used inside a media query, a scoped name is not
+// renamed in the production build, so the side drawer would not slide in.
 
 @media (prefers-reduced-motion: reduce) {
   .org-bottom-sheet {

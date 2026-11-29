@@ -98,9 +98,11 @@
         @for (household of households(); track household.id) {
           <li class="guest-list__household" data-testid="guest-household">
             @if (hasDetails(household)) {
+              <!-- fitContent: the title grows with the name, phone and "2 pessoas" under them. -->
               <org-expansion-panel
                 [plain]="true"
                 [prominent]="true"
+                [fitContent]="true"
                 heading=""
                 [ariaLabel]="'Quem vai com ' + household.name"
                 [expanded]="allOpen()"
@@ -144,12 +146,13 @@
                   @if (forOrganizer() && household.phone) {
                     <span class="guest-list__phone">{{ displayPhone(household.phone) }}</span>
                   }
+                  <!-- Under the name and phone, so a long name keeps the row's whole width. -->
+                  @if (householdSummary(household); as summary) {
+                    <span class="guest-list__count">{{ summary }}</span>
+                  }
                 </span>
-                @if (householdSummary(household) || canManage(household)) {
+                @if (canManage(household)) {
                   <span orgExpansionSummary class="guest-list__end">
-                    @if (householdSummary(household); as summary) {
-                      <span class="guest-list__count">{{ summary }}</span>
-                    }
                     @if (canManage(household)) {
                       <ng-container
                         *ngTemplateOutlet="manualActions; context: { $implicit: household }"
@@ -261,10 +264,11 @@
                   @if (forOrganizer() && household.phone) {
                     <span class="guest-list__phone">{{ displayPhone(household.phone) }}</span>
                   }
+                  <!-- Under the name and phone, so a long name keeps the row's whole width. -->
+                  @if (householdSummary(household); as summary) {
+                    <span class="guest-list__count">{{ summary }}</span>
+                  }
                 </span>
-                @if (householdSummary(household); as summary) {
-                  <span class="guest-list__count">{{ summary }}</span>
-                }
                 @if (canManage(household)) {
                   <ng-container
                     *ngTemplateOutlet="manualActions; context: { $implicit: household }"

@@ -150,9 +150,11 @@
   white-space: normal;
 }
 
+// "2 pessoas", "1 pet": a pill under the name and phone (beside them, a long name broke).
 .guest-list__count {
   background: var(--org-tertiary-container);
   flex: none;
+  margin-block-start: var(--org-space-2xs);
   white-space: nowrap;
   border-radius: var(--org-radius-full);
   color: var(--org-on-tertiary-container);

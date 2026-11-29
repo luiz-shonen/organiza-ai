@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetKeys, verifyIdToken } from '../src/auth';
 import { handle, type Env } from '../src/index';
 
@@ -122,12 +122,16 @@ const env: Env = {
 
 const INPUT = { category: 'Churrasco', people: 20, items: ['Carvão'] };
 
-async function suggest(token: string, body: unknown = { eventId: 'ev1', input: INPUT }) {
+async function suggest(
+  token: string,
+  body: unknown = { eventId: 'ev1', input: INPUT },
+  origin = APP,
+) {
   const response = await handle(
     new Request('https://ai.test/suggest', {
       method: 'POST',
       headers: {
-        origin: APP,
+        origin,
         authorization: `Bearer ${token}`,
         'content-type': 'application/json',
       },
@@ -151,7 +155,15 @@ beforeEach(() => {
 
 describe('verifyIdToken', () => {
   it('accepts a token signed by Google for this project', async () => {
-    expect(await verifyIdToken(await idToken(), PROJECT, fakeFetch, NOW)).toEqual({ uid: 'ana' });
+    expect(await verifyIdToken(await idToken(), PROJECT, fakeFetch, NOW)).toEqual({
+      uid: 'ana',
+      email: '',
+    });
+    const verified = await idToken({ email: 'Ana@Test.com', email_verified: true });
+    expect(await verifyIdToken(verified, PROJECT, fakeFetch, NOW)).toEqual({
+      uid: 'ana',
+      email: 'ana@test.com',
+    });
   });
 
   it.each([
@@ -201,7 +213,13 @@ describe('POST /suggest', () => {
     answers.groq.push(new Response('{}', { status: 429 }));
     const { status, body } = await suggest(await idToken());
     expect(status).toBe(503);
-    expect(body).toEqual({ error: 'busy' });
+    expect(body).toMatchObject({ error: 'busy' });
+    // Which models failed and why, for the network tab (never a key or the prompt).
+    expect(body['tried']).toEqual([
+      'gemini:flash-lite (HTTP 429 {})',
+      'gemini:flash (HTTP 429 {})',
+      'groq:llama (HTTP 429 {})',
+    ]);
     expect(commits).toEqual([]);
   });
 
@@ -213,6 +231,31 @@ describe('POST /suggest', () => {
     expect(body['cached']).toBe(true);
     expect(providerCalls).toEqual([]);
     expect(commits).toEqual([]);
+  });
+
+  it('on localhost, a super admin tests with no limit, no cache and nothing counted', async () => {
+    docs.set('events/ev1', { createdBy: 'ana', aiSuggestionsUsed: 3 });
+    const key = (await import('../src/suggestion')).suggestionKey(INPUT);
+    docs.set(`ai_cache/${key}`, { tip: 'do cache' });
+    answers.gemini.push(geminiOk());
+    const admin = await idToken({ email: 'luiz.gmr.dev@gmail.com', email_verified: true });
+    const { status, body } = await suggest(admin, undefined, 'http://localhost:4200');
+    expect(status).toBe(200);
+    expect(body['test']).toBe(true);
+    expect(providerCalls).toEqual(['gemini']);
+    expect(commits).toEqual([]);
+  });
+
+  it('keeps the limits on localhost for anyone else, and for a super admin on the site', async () => {
+    docs.set('events/ev1', { createdBy: 'ana', aiSuggestionsUsed: 3 });
+    const someone = await idToken({ email: 'ana@test.com', email_verified: true });
+    expect((await suggest(someone, undefined, 'http://localhost:4200')).status).toBe(429);
+    // An unverified e-mail never counts as the admin's.
+    const unverified = await idToken({ email: 'luiz.gmr.dev@gmail.com', email_verified: false });
+    expect((await suggest(unverified, undefined, 'http://localhost:4200')).status).toBe(429);
+    const admin = await idToken({ email: 'luiz.gmr.dev@gmail.com', email_verified: true });
+    expect((await suggest(admin)).status).toBe(429);
+    expect(providerCalls).toEqual([]);
   });
 
   it('refuses the 4th suggestion of an event before asking any provider', async () => {
@@ -238,11 +281,26 @@ describe('POST /suggest', () => {
     expect(providerCalls).toEqual([]);
   });
 
-  it('refuses a missing or invalid token and a malformed body', async () => {
-    expect((await suggest('not-a-token')).status).toBe(401);
-    expect((await suggest(await idToken(), { eventId: 'ev1', input: { people: 3 } })).status).toBe(
-      400,
-    );
+  it('refuses a missing or invalid token and a malformed body, each with its code', async () => {
+    const missing = await suggest('not-a-token');
+    expect(missing).toEqual({ status: 401, body: { error: 'no-account', token: 'invalid' } });
+    const malformed = await suggest(await idToken(), { eventId: 'ev1', input: { people: 3 } });
+    expect(malformed).toEqual({ status: 400, body: { error: 'bad-input', field: 'input' } });
+  });
+
+  it('logs one line per outcome with its code, so "ocupado" is never a guess', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    docs.delete('events/ev1');
+    const { status, body } = await suggest(await idToken());
+    expect(status).toBe(404);
+    expect(body).toEqual({ error: 'event-missing' });
+    expect(JSON.parse(String(warn.mock.calls.at(-1)?.[0]))).toEqual({
+      suggest: 'event-missing',
+      status: 404,
+      uid: 'ana',
+      eventId: 'ev1',
+    });
+    warn.mockRestore();
   });
 
   it('discards the answer when the rules refuse the commit', async () => {
@@ -250,6 +308,6 @@ describe('POST /suggest', () => {
     commitStatus = 403;
     const { status, body } = await suggest(await idToken());
     expect(status).toBe(429);
-    expect(body).toEqual({ error: 'limit' });
+    expect(body).toMatchObject({ error: 'limit', commit: 403 });
   });
 });

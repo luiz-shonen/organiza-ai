@@ -1123,6 +1123,8 @@ export class EventDetailContainer implements OnInit {
     }
   }
   protected readonly aiState = computed(() => this.aiSuggestions.stateFor(this.id()));
+  /** Testing on localhost as a super admin: no limit (see AiSuggestionService.testMode). */
+  protected readonly aiTestMode = computed(() => this.aiSuggestions.testMode());
   protected readonly itemNames = computed(() => this.items().map((item) => item.name));
   /** After a reload, the suggestion saved on the event shows again. */
   private readonly restoreAiSuggestion = effect(() => {
@@ -2584,6 +2586,25 @@ export class EventDetailContainer implements OnInit {
   );
   private readonly loadCollaboratorInvites = effect(() => {
     if (this.memberUid()) untracked(() => void this.collaboratorInvites.refresh());
+  });
+
+  /**
+   * An invite that arrives while the person is further down the page (the bell rang): the page
+   * goes up to it, so "Aceitar" is in view. Once per invite; on opening the page it is on top.
+   */
+  private shownCollaboratorInvite: string | null = null;
+  private readonly revealCollaboratorInvite = effect(() => {
+    const invite = this.collaboratorInvite();
+    const key = invite?.id ?? null;
+    if (!key || key === this.shownCollaboratorInvite) return;
+    this.shownCollaboratorInvite = key;
+    if (typeof document === 'undefined') return;
+    setTimeout(() => {
+      const card = document.querySelector('[data-testid="collaborator-invite"]');
+      if (card && card.getBoundingClientRect().top < 0) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
   });
 
   protected async acceptCollaboratorInvite(invite: EventInvitation): Promise<void> {

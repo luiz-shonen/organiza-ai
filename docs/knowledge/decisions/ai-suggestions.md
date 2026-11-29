@@ -62,6 +62,18 @@ exists.
 - The answer is checked before use: only the item form's units, whole quantities 1 to 999,
   no markup, nothing already on the list, at most 10 items.
 
+## Tracking a failure
+
+- Every way a request ends has a code, in the reply's `error` and in one log line
+  (`{"suggest":"read-failed","status":503,"uid":"…","eventId":"…","detail":"read ai_cache/…: HTTP 403"}`,
+  read with `npx wrangler tail organizaai-ai`): `ok`, `cached`, `test`, `origin-refused`,
+  `no-account`, `bad-input`, `event-missing`, `read-failed`, `not-organizer`, `event-limit`,
+  `hour-limit`, `busy` (every model failed, with `tried`: each model and why), `limit`, `retry`.
+- The app says what it can in words and logs the rest in the browser console
+  (`[Organiza AI] 503 busy {…}`); "ocupado" is only `busy` or no reply at all.
+- Testing on localhost: a super admin (a verified e-mail, the same two as `isSuperAdmin`) asks
+  with no limit, no cache and nothing counted (`test`); anyone else keeps the limits.
+
 ## Limits: 3 per event, 5 per person per hour
 
 - `events/{id}.aiSuggestionsUsed` (+1 per new suggestion, never back) and

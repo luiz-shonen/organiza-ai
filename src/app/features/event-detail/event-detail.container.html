@@ -179,6 +179,7 @@
           [existingNames]="itemNames()"
           [startDate]="aiMenuStart()"
           [ended]="aiEnded()"
+          [unlimited]="aiTestMode()"
           [savingExpected]="savingExpected()"
           (generate)="onAiGenerate()"
           (add)="onAiAdd($event)"
@@ -286,6 +287,8 @@
     (cancelDraw)="onCancelSecretSanta()"
     (reopen)="onReopenSecretSanta()"
     (editParticipants)="onEditSecretSanta()"
+    [canReveal]="!!secretSantaRevealNotice()"
+    (openReveal)="openSecretSantaRevealNotice()"
   >
     <!-- Organizers manage who is in the draw right here until it is locked (drawn or draw day). -->
     @if (canEditEvent() && secretSantaListOpen()) {

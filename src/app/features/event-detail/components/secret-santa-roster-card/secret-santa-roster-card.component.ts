@@ -1,3 +1,7 @@
+import {
+  SecretSantaBannerComponent,
+  type SecretSantaBanner,
+} from '../secret-santa-banner/secret-santa-banner.component';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import {
   SECRET_SANTA_DEFAULT_GIFT_OPTIONS,
@@ -13,7 +17,6 @@ import {
   OrgCardHeaderComponent,
   OrgExpansionPanelComponent,
   OrgIconButtonComponent,
-  OrgIconComponent,
   OrgSurfaceComponent,
   type OrgIconName,
 } from '../../../../shared/ui';
@@ -40,6 +43,7 @@ import { SecretSantaParticipantFormComponent } from '../../../organizer/event-ed
   selector: 'app-secret-santa-roster-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SecretSantaBannerComponent,
     GiftOptionsListComponent,
     NgTemplateOutlet,
     OrgAvatarComponent,
@@ -48,7 +52,6 @@ import { SecretSantaParticipantFormComponent } from '../../../organizer/event-ed
     OrgCardHeaderComponent,
     OrgExpansionPanelComponent,
     OrgIconButtonComponent,
-    OrgIconComponent,
     OrgSurfaceComponent,
     SecretSantaParticipantFormComponent,
     SecretSantaStepsComponent,
@@ -127,13 +130,7 @@ export class SecretSantaRosterCardComponent {
    * The current step in words, with what the guest can do now, and its picture: the envelope
    * sealed until the draw, opening once their amigo oculto is in it; an icon when cancelled.
    */
-  protected readonly banner = computed<{
-    art: 'open' | 'sealed' | 'icon';
-    icon: OrgIconName;
-    title: string;
-    text: string;
-    action: 'reveal' | 'join' | null;
-  }>(() => {
+  protected readonly banner = computed<SecretSantaBanner>(() => {
     const sealed = { art: 'sealed' as const, icon: 'mail' as OrgIconName };
     if (this.cancelledAt()) {
       return {
@@ -186,15 +183,6 @@ export class SecretSantaRosterCardComponent {
     };
   });
 
-  /** The guest's own entry, inside their section at the top. */
-  protected readonly selfEntry = computed(
-    () => this.entries().find((entry) => entry.id === this.selfId()) ?? null,
-  );
-  /** Everyone else: the guest's relatives and companions first, then the others as listed. */
-  protected readonly others = computed(() =>
-    this.ordered().filter((entry) => entry.id !== this.selfId()),
-  );
-
   /** The guest's own entries first (theirs at the top), then everyone else as listed. */
   protected readonly ordered = computed(() => {
     const self = this.selfId();
@@ -204,7 +192,9 @@ export class SecretSantaRosterCardComponent {
   });
 
   /** Some row opens: the rows that do not keep the arrow's room, so the pencils line up. */
-  protected readonly anyPanel = computed(() => this.others().some((entry) => this.hasPanel(entry)));
+  protected readonly anyPanel = computed(() =>
+    this.ordered().some((entry) => this.hasPanel(entry)),
+  );
 
   /** Something to open: their ideas (or note), or the place to add the first one. */
   protected hasPanel(entry: SecretSantaRosterRow): boolean {

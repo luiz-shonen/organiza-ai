@@ -34,6 +34,26 @@ describe('SecretSantaCardComponent', () => {
     fixture.detectChanges();
   });
 
+  it('lets an organizer who takes part open their own result, like a guest', () => {
+    let opened = 0;
+    fixture.componentInstance.openReveal.subscribe(() => opened++);
+    const banner = () => el().querySelector('[data-testid="secret-santa-roster-banner"]');
+    // Before the draw, or without their own link: nothing to open.
+    fixture.componentRef.setInput('canReveal', true);
+    fixture.detectChanges();
+    expect(banner()).toBeNull();
+    fixture.componentRef.setInput('drawnAt', '2026-11-28T20:45:00.000Z');
+    fixture.detectChanges();
+    expect(banner()?.textContent).toContain('Seu amigo oculto chegou!');
+    (
+      el().querySelector('[data-testid="secret-santa-roster-reveal-btn"]') as HTMLButtonElement
+    ).click();
+    expect(opened).toBe(1);
+    fixture.componentRef.setInput('canReveal', false);
+    fixture.detectChanges();
+    expect(banner()).toBeNull();
+  });
+
   it('gives collaborators no draw button', () => {
     expect(button('secret-santa-draw-btn')).toBeNull();
   });

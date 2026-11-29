@@ -20,15 +20,21 @@ related: [push-notifications.md, household-claims.md, firebase-and-auth.md, even
 Organizers say how many people they expect ("Quantas pessoas você espera?", `expectedGuests`,
 optional, 1 to 999). Once 70% of that number confirmed (people, pets aside, approved only when
 the event asks for approval), the card "O que pode faltar?" shows to the owner and the
-collaborators, on the event page and in the editor's "Itens" step, until the event starts. It
+collaborators, on the event page and in the editor's "Itens" step, until the event is over
+(`hasEventEnded`: past `endDate`, or past the end of its day without one). While it runs it
+still shows: the menu then covers only the days left. It
 shows a **menu** first ("Cardápio sugerido"), then what may be missing, each complete (name,
 quantity, unit, why) with "Adicionar"; an item already on the list reads "Na lista".
 
 ## The menu
 
-- The request carries how many days the event lasts (`days`, from `date` to `endDate`, both ends
-  counted; a week at most, `AI_MENU_MAX_DAYS` / `MAX_MENU_DAYS`). One day → the party's menu, no
+- The request carries how many days are left to plan (`days`, `aiMenuWindow`: from the event's
+  first day, or from today once it runs, to its last day, both ends counted; a week at most,
+  `AI_MENU_MAX_DAYS` / `MAX_MENU_DAYS`). On the 25th of a 23-to-27 event: 3 days, from the 25th. One day → the party's menu, no
   day titles; several → one block per day, "Dia 2 · dom., 24/12".
+- The event's category leads: the prompt names the typical dishes and per-person amounts of the
+  common ones (Natal, churrasco with 400 to 500 g of raw meat per adult, festa junina,
+  aniversário) and leaves out what does not fit; the category is also in the cache key.
 - The prompt builds dishes from what is already on the list ("Usa da lista: Feijão preto,
   Arroz"); with an empty list, simple well-known recipes anyway. Their missing ingredients come
   in "items", reason "Para: <prato>", with "Adicionar" like any other (up to 15 items).

@@ -140,7 +140,7 @@
                     [confirmed]="confirmedPeople()"
                     [expected]="event.expectedGuests ?? null"
                     [existingNames]="itemNames()"
-                    [startDate]="event.date"
+                    [startDate]="aiMenuStart()"
                     [savingExpected]="savingExpected()"
                     (generate)="onAiGenerate()"
                     (add)="onAiAdd($event)"

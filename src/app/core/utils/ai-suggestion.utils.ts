@@ -56,6 +56,40 @@ export function eventDayCount(date: string, endDate?: string | null): number {
   return Math.max(1, Math.round((day(end) - day(start)) / 86_400_000) + 1);
 }
 
+/**
+ * The event is over: past its end (`endDate`), or past the end of its day when it has none. While
+ * it runs (a camp on its 3rd day) the assistant still helps; once it is over it goes away.
+ */
+export function hasEventEnded(
+  date: string | null | undefined,
+  endDate?: string | null,
+  now = new Date(),
+): boolean {
+  const end = new Date(endDate ?? '');
+  if (!isNaN(end.getTime())) return end.getTime() < now.getTime();
+  const start = new Date(date ?? '');
+  if (isNaN(start.getTime())) return false;
+  const endOfDay = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+  return endOfDay.getTime() <= now.getTime();
+}
+
+/**
+ * The days the menu covers: from the event's first day, or from today once it is running, to its
+ * last day. On the 25th of a 23-to-27 event: from the 25th, 3 days (25, 26, 27).
+ */
+export function aiMenuWindow(
+  date: string,
+  endDate?: string | null,
+  now = new Date(),
+): { start: string; days: number } {
+  const start = new Date(date);
+  if (isNaN(start.getTime())) return { start: date, days: 1 };
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const first = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const from = today > first ? today : first;
+  return { start: from.toISOString(), days: eventDayCount(from.toISOString(), endDate) };
+}
+
 /** How many confirmed people bring the assistant up: 70% of the expected, rounded up. */
 export function aiSuggestionThreshold(expectedGuests: number): number {
   return Math.ceil(expectedGuests * AI_SUGGESTION_THRESHOLD);

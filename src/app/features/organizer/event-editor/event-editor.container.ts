@@ -46,7 +46,8 @@ import {
   toDrawDate,
   countGuests,
   splitGuestsByApproval,
-  eventDayCount,
+  aiMenuWindow,
+  hasEventEnded,
   isAiSuggestionDue,
 } from '../../../core/utils';
 import { AiSuggestionService } from '../../../core/services/ai-suggestion.service';
@@ -200,7 +201,12 @@ export class EventEditorContainer implements OnInit {
    */
   protected readonly showAiSuggestions = computed(() => {
     const event = this.currentEvent();
-    if (!this.isEditing() || hasStarted(event?.date) || !this.aiSuggestions.isAvailable()) {
+    // While the event runs it still helps (a menu for the days left); once over, it goes.
+    if (
+      !this.isEditing() ||
+      hasEventEnded(event?.date, event?.endDate) ||
+      !this.aiSuggestions.isAvailable()
+    ) {
       return false;
     }
     return event?.expectedGuests
@@ -228,6 +234,11 @@ export class EventEditorContainer implements OnInit {
     }
   }
   protected readonly aiState = computed(() => this.aiSuggestions.stateFor(this.id() ?? ''));
+  /** The menu's first day: the event's, or today while it runs (labels "Dia 1 · …"). */
+  protected readonly aiMenuStart = computed(() => {
+    const event = this.currentEvent();
+    return event ? aiMenuWindow(event.date, event.endDate).start : null;
+  });
   protected readonly itemNames = computed(() => this.items().map((item) => item.name));
   private readonly restoreAiSuggestion = effect(() => {
     const key = this.currentEvent()?.aiSuggestionKey;
@@ -245,7 +256,7 @@ export class EventEditorContainer implements OnInit {
       category: event.category || event.title,
       people: Math.max(event.expectedGuests, this.confirmedPeople()),
       items: this.itemNames(),
-      days: eventDayCount(event.date, event.endDate),
+      days: aiMenuWindow(event.date, event.endDate).days,
     });
   }
 

@@ -103,7 +103,11 @@ import {
 import { ItemListCardComponent } from './components/item-list-card/item-list-card.component';
 import { AiSuggestionCardComponent } from '../../shared/components/ai-suggestion-card/ai-suggestion-card.component';
 import { AiSuggestionService } from '../../core/services/ai-suggestion.service';
-import { eventDayCount, isAiSuggestionDue } from '../../core/utils/ai-suggestion.utils';
+import {
+  aiMenuWindow,
+  hasEventEnded,
+  isAiSuggestionDue,
+} from '../../core/utils/ai-suggestion.utils';
 import type { AiSuggestedItem } from '../../core/models';
 import { PixCardComponent } from './components/pix-card/pix-card.component';
 import { FamilyChecklistCardComponent } from './components/family-checklist-card/family-checklist-card.component';
@@ -1087,11 +1091,13 @@ export class EventDetailContainer implements OnInit {
 
   /**
    * "Sugestões do Organiza AI": for organizers, once 70% of the people they expect confirmed
-   * (`expectedGuests`), until the event starts. With no number yet, the owner (who alone edits
+   * (`expectedGuests`), until the event is over. With no number yet, the owner (who alone edits
    * the event) is asked for it there once someone confirmed.
    */
   protected readonly showAiSuggestions = computed(() => {
     if (!this.canEditEvent() || !this.aiSuggestions.isAvailable()) return false;
+    // While the event runs it still helps (a menu for the days left); once over, it goes.
+    if (hasEventEnded(this.event()?.date, this.event()?.endDate)) return false;
     const expected = this.event()?.expectedGuests;
     return expected
       ? isAiSuggestionDue(expected, this.guestCount())
@@ -1128,7 +1134,7 @@ export class EventDetailContainer implements OnInit {
       category: event.category || event.title,
       people: Math.max(event.expectedGuests, this.guestCount()),
       items: this.itemNames(),
-      days: eventDayCount(event.date, event.endDate),
+      days: aiMenuWindow(event.date, event.endDate).days,
     });
   }
 
@@ -1144,6 +1150,12 @@ export class EventDetailContainer implements OnInit {
       this.feedback.error(explainError('Não foi possível adicionar o item.', error));
     }
   }
+
+  /** The menu's first day: the event's, or today while it runs (labels "Dia 1 · …"). */
+  protected readonly aiMenuStart = computed(() => {
+    const event = this.event();
+    return event ? aiMenuWindow(event.date, event.endDate).start : null;
+  });
 
   /** People going; pets are counted apart (`petCount`). */
   private readonly confirmedCounts = computed(() => {

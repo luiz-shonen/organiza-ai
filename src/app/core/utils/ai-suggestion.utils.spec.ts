@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   aiSuggestionThreshold,
+  aiMenuWindow,
   eventDayCount,
+  hasEventEnded,
   isAiSuggestionDue,
   suggestionKey,
   toAiSuggestion,
@@ -37,6 +39,39 @@ describe('eventDayCount', () => {
     expect(eventDayCount('2026-12-23T19:00:00', '2026-12-27T12:00:00')).toBe(5);
     expect(eventDayCount('2026-12-23T19:00:00', '2026-12-23T23:00:00')).toBe(1);
     expect(eventDayCount('2026-12-23T19:00:00', null)).toBe(1);
+  });
+});
+
+describe('hasEventEnded', () => {
+  const at = (iso: string) => new Date(iso);
+
+  it('is over after its end date, and runs until then', () => {
+    const start = '2026-12-23T19:00:00';
+    const end = '2026-12-27T12:00:00';
+    expect(hasEventEnded(start, end, at('2026-12-25T10:00:00'))).toBe(false);
+    expect(hasEventEnded(start, end, at('2026-12-27T13:00:00'))).toBe(true);
+  });
+
+  it('without an end date, is over once its day ends', () => {
+    expect(hasEventEnded('2026-12-24T20:00:00', null, at('2026-12-24T23:30:00'))).toBe(false);
+    expect(hasEventEnded('2026-12-24T20:00:00', null, at('2026-12-25T00:10:00'))).toBe(true);
+  });
+});
+
+describe('aiMenuWindow', () => {
+  const start = '2026-12-23T19:00:00';
+  const end = '2026-12-27T12:00:00';
+
+  it('covers the whole event before it starts', () => {
+    const window = aiMenuWindow(start, end, new Date('2026-12-20T09:00:00'));
+    expect(window.days).toBe(5);
+    expect(new Date(window.start).getDate()).toBe(23);
+  });
+
+  it('covers only the days left once it is running', () => {
+    const window = aiMenuWindow(start, end, new Date('2026-12-25T09:00:00'));
+    expect(window.days).toBe(3);
+    expect(new Date(window.start).getDate()).toBe(25);
   });
 });
 

@@ -178,6 +178,7 @@
           [expected]="event.expectedGuests ?? null"
           [existingNames]="itemNames()"
           [startDate]="aiMenuStart()"
+          [ended]="aiEnded()"
           [savingExpected]="savingExpected()"
           (generate)="onAiGenerate()"
           (add)="onAiAdd($event)"

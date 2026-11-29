@@ -52,6 +52,8 @@ export class AiSuggestionCardComponent {
   public readonly existingNames = input<readonly string[]>([]);
   /** The event's first day (ISO): each day of the menu says its date ("Dia 2 · dom., 24/12"). */
   public readonly startDate = input<string | null>(null);
+  /** The event is over: what was suggested stays to read; nothing more to ask for. */
+  public readonly ended = input(false);
   public readonly generate = output<void>();
   public readonly add = output<AiSuggestedItem>();
   public readonly expectedSave = output<number>();

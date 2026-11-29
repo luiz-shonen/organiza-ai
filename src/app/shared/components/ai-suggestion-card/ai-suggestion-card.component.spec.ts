@@ -22,6 +22,7 @@ function render(inputs: {
   existingNames?: string[];
   expected?: number | null;
   startDate?: string | null;
+  ended?: boolean;
 }) {
   const fixture = TestBed.createComponent(AiSuggestionCardComponent);
   fixture.componentRef.setInput('state', inputs.state);
@@ -30,6 +31,7 @@ function render(inputs: {
   fixture.componentRef.setInput('expected', inputs.expected === undefined ? 20 : inputs.expected);
   fixture.componentRef.setInput('existingNames', inputs.existingNames ?? []);
   fixture.componentRef.setInput('startDate', inputs.startDate ?? null);
+  fixture.componentRef.setInput('ended', inputs.ended ?? false);
   fixture.detectChanges();
   const host = fixture.nativeElement as HTMLElement;
   const byTestId = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`);
@@ -83,6 +85,14 @@ describe('AiSuggestionCardComponent', () => {
       'Restam 2 de 3 sugestões para este evento.',
     );
     expect(byTestId('ai-suggestion-generate')).toHaveLength(1);
+  });
+
+  it('once the event is over, keeps what was suggested but no way to ask again', () => {
+    const { host, byTestId } = render({ state: READY, used: 1, ended: true });
+    expect(byTestId('ai-suggestion-list')).toHaveLength(1);
+    expect(host.textContent).toContain('Compre o gelo no dia.');
+    expect(byTestId('ai-suggestion-generate')).toHaveLength(0);
+    expect(byTestId('ai-suggestion-remaining')).toHaveLength(0);
   });
 
   it('hides the button once the event used all 3', () => {

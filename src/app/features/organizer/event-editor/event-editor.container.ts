@@ -201,17 +201,18 @@ export class EventEditorContainer implements OnInit {
    */
   protected readonly showAiSuggestions = computed(() => {
     const event = this.currentEvent();
-    // While the event runs it still helps (a menu for the days left); once over, it goes.
-    if (
-      !this.isEditing() ||
-      hasEventEnded(event?.date, event?.endDate) ||
-      !this.aiSuggestions.isAvailable()
-    ) {
-      return false;
-    }
+    if (!this.isEditing() || !this.aiSuggestions.isAvailable()) return false;
+    // While the event runs it still helps (a menu for the days left); once over, what it
+    // suggested stays to read, with no way to ask again.
+    if (this.aiEnded()) return !!this.aiState().suggestion;
     return event?.expectedGuests
       ? isAiSuggestionDue(event.expectedGuests, this.confirmedPeople())
       : this.isOwner() && this.confirmedPeople() >= 1;
+  });
+  /** The event is over: the card only shows what was suggested, without "Sugerir itens". */
+  protected readonly aiEnded = computed(() => {
+    const event = this.currentEvent();
+    return hasEventEnded(event?.date, event?.endDate);
   });
   protected readonly savingExpected = signal(false);
 
@@ -243,7 +244,9 @@ export class EventEditorContainer implements OnInit {
   private readonly restoreAiSuggestion = effect(() => {
     const key = this.currentEvent()?.aiSuggestionKey;
     const eventId = this.id();
-    if (this.showAiSuggestions() && key && eventId) {
+    // Over: read back what was suggested, so the card can still show it.
+    const wanted = this.showAiSuggestions() || (this.aiEnded() && this.isEditing());
+    if (wanted && key && eventId) {
       untracked(() => void this.aiSuggestions.restore(eventId, key));
     }
   });

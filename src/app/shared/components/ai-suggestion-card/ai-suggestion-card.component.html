@@ -103,24 +103,26 @@
         </p>
       }
 
-      <div class="ai-card__footer">
-        <p class="ai-card__remaining" data-testid="ai-suggestion-remaining">
-          {{ remainingText() }}
-        </p>
-        @if (remaining()) {
-          <org-button
-            icon="auto_awesome"
-            testId="ai-suggestion-generate"
-            [label]="suggestion() ? 'Sugerir de novo' : 'Sugerir itens'"
-            [variant]="suggestion() ? 'text' : 'primary'"
-            [gradient]="false"
-            [compact]="true"
-            [loading]="loading()"
-            [disabled]="loading()"
-            (pressed)="generate.emit()"
-          />
-        }
-      </div>
+      @if (!ended()) {
+        <div class="ai-card__footer">
+          <p class="ai-card__remaining" data-testid="ai-suggestion-remaining">
+            {{ remainingText() }}
+          </p>
+          @if (remaining()) {
+            <org-button
+              icon="auto_awesome"
+              testId="ai-suggestion-generate"
+              [label]="suggestion() ? 'Sugerir de novo' : 'Sugerir itens'"
+              [variant]="suggestion() ? 'text' : 'primary'"
+              [gradient]="false"
+              [compact]="true"
+              [loading]="loading()"
+              [disabled]="loading()"
+              (pressed)="generate.emit()"
+            />
+          }
+        </div>
+      }
     } @else {
       <org-card-header
         heading="Quer sugestões para a lista?"

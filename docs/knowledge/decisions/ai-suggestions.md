@@ -22,7 +22,9 @@ optional, 1 to 999). Once 70% of that number confirmed (people, pets aside, appr
 the event asks for approval), the card "O que pode faltar?" shows to the owner and the
 collaborators, on the event page and in the editor's "Itens" step, until the event is over
 (`hasEventEnded`: past `endDate`, or past the end of its day without one). While it runs it
-still shows: the menu then covers only the days left. It
+still shows: the menu then covers only the days left. Once over, a card that has a suggestion
+(`aiSuggestionKey`) keeps showing it to read, without "Sugerir itens" or the count left; with
+none, no card. It
 shows a **menu** first ("Cardápio sugerido"), then what may be missing, each complete (name,
 quantity, unit, why) with "Adicionar"; an item already on the list reads "Na lista".
 

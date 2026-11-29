@@ -41,11 +41,17 @@ function accountDb(uid: string) {
 }
 
 /** What the AI relay commits with the organizer's token after a good answer. */
-function spend(db: Firestore, uid: string, usage: Record<string, unknown>, key = KEY) {
+function spend(
+  db: Firestore,
+  uid: string,
+  usage: Record<string, unknown>,
+  key = KEY,
+  cache: Record<string, unknown> = CACHE,
+) {
   const batch = writeBatch(db);
   batch.set(doc(db, `ai_usage/${uid}`), { ...usage, lastAt: serverTimestamp() });
   batch.update(doc(db, 'events/e'), { aiSuggestionsUsed: increment(1), aiSuggestionKey: key });
-  batch.set(doc(db, `ai_cache/${key}`), { ...CACHE, createdAt: serverTimestamp() });
+  batch.set(doc(db, `ai_cache/${key}`), { ...cache, createdAt: serverTimestamp() });
   return batch.commit();
 }
 
@@ -84,6 +90,23 @@ describe('spending a suggestion', () => {
   it('lets the owner and a collaborator spend one, with the hour count and the cache', async () => {
     await assertSucceeds(spend(accountDb('owner'), 'owner', firstOfHour));
     await assertSucceeds(spend(accountDb('collab'), 'collab', firstOfHour, 'natal_10p_vazio'));
+  });
+
+  it('keeps a menu of up to a week with the cache, never more', async () => {
+    const day = (n: number) => ({
+      day: n,
+      dishes: [{ meal: 'Almoço', name: 'Feijoada', uses: [] }],
+    });
+    const week = { ...CACHE, menu: [1, 2, 3, 4, 5, 6, 7].map(day) };
+    await assertSucceeds(
+      spend(accountDb('owner'), 'owner', firstOfHour, 'acampa_10p_vazio_7d', week),
+    );
+    await assertFails(
+      spend(accountDb('collab'), 'collab', firstOfHour, 'acampa_10p_vazio_8d', {
+        ...CACHE,
+        menu: [1, 2, 3, 4, 5, 6, 7, 8].map(day),
+      }),
+    );
   });
 
   it('refuses a guest who does not organise the event', async () => {

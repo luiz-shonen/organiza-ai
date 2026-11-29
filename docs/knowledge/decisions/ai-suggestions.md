@@ -20,9 +20,29 @@ related: [push-notifications.md, household-claims.md, firebase-and-auth.md, even
 Organizers say how many people they expect ("Quantas pessoas você espera?", `expectedGuests`,
 optional, 1 to 999). Once 70% of that number confirmed (people, pets aside, approved only when
 the event asks for approval), the card "O que pode faltar?" shows to the owner and the
-collaborators, on the event page and in the editor's "Itens" step, until the event starts. It
-lists what may be missing, each complete (name, quantity, unit, why) with "Adicionar"; an item
-already on the list reads "Na lista".
+collaborators, on the event page and in the editor's "Itens" step, until the event is over
+(`hasEventEnded`: past `endDate`, or past the end of its day without one). While it runs it
+still shows: the menu then covers only the days left. Once over, a card that has a suggestion
+(`aiSuggestionKey`) keeps showing it to read, without "Sugerir itens" or the count left; with
+none, no card. It
+shows a **menu** first ("Cardápio sugerido"), then what may be missing, each complete (name,
+quantity, unit, why) with "Adicionar"; an item already on the list reads "Na lista".
+
+## The menu
+
+- The request carries how many days are left to plan (`days`, `aiMenuWindow`: from the event's
+  first day, or from today once it runs, to its last day, both ends counted; a week at most,
+  `AI_MENU_MAX_DAYS` / `MAX_MENU_DAYS`). On the 25th of a 23-to-27 event: 3 days, from the 25th. One day → the party's menu, no
+  day titles; several → one block per day, "Dia 2 · dom., 24/12".
+- The event's category leads: the prompt names the typical dishes and per-person amounts of the
+  common ones (Natal, churrasco with 400 to 500 g of raw meat per adult, festa junina,
+  aniversário) and leaves out what does not fit; the category is also in the cache key.
+- The prompt builds dishes from what is already on the list ("Usa da lista: Feijão preto,
+  Arroz"); with an empty list, simple well-known recipes anyway. Their missing ingredients come
+  in "items", reason "Para: <prato>", with "Adicionar" like any other (up to 15 items).
+- `uses` keeps only names that really are on the list (as written there); the cache key adds the
+  days (`acampamento_10p_vazio_5d`) so a week never reuses a one-day answer; one-day keys are
+  unchanged. Answers cached before the menu read as an empty menu.
 
 With no number yet (left empty, or an event from before the field), the owner sees the same card
 asking "Quantas pessoas você espera?" once at least 1 person confirmed. It saves the very same
@@ -81,7 +101,16 @@ exists.
   `CLOUDFLARE_WORKER_TOKEN` is the push relay's. One provider key is enough; with none the step
   skips. The PR reviews use another project's key, `GEMINI_PR_REVIEWS_API_KEY`, so the app and
   the reviews never share a quota.
-- Models: the `-latest` aliases (`gemini-flash-lite-latest`, then `gemini-flash-latest`), so a
-  retired version needs no change; Groq's are named. Both lists live in `ai-worker/wrangler.toml`.
+- Models: named versions, light ones first (Gemini 3.5 and 3.1 Flash-Lite, 3.6 Flash, 2.5
+  Flash-Lite, 3.8 Flash; then Groq's gpt-oss 20b and 120b and Qwen 3.8). Each has its own free
+  daily quota, so a longer list means more answers a day. Both lists live in
+  `ai-worker/wrangler.toml`; check console.groq.com/docs/deprecations and the AI Studio models
+  page when a model retires.
+- Why not the `-latest` aliases (2026-11): `gemini-flash-latest` moved to a model that thinks by
+  default, the thinking used up the 2048-token cap and every answer came back cut, while Groq
+  had shut down both Llama 3 models (2026-08-16): every request said "busy". Now each request
+  asks for the least thinking the model takes (`thinkingConfig.thinkingLevel`, Groq's
+  `reasoning_effort`), retried without it on a 400, with an 8192-token cap; the reply is read from
+  the first `{` to the last `}`; and the log names why each model failed.
 - One free account per provider: never several accounts or keys to add up free quotas (against
   the providers' terms).

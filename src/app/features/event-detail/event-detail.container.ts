@@ -103,7 +103,11 @@ import {
 import { ItemListCardComponent } from './components/item-list-card/item-list-card.component';
 import { AiSuggestionCardComponent } from '../../shared/components/ai-suggestion-card/ai-suggestion-card.component';
 import { AiSuggestionService } from '../../core/services/ai-suggestion.service';
-import { isAiSuggestionDue } from '../../core/utils/ai-suggestion.utils';
+import {
+  aiMenuWindow,
+  hasEventEnded,
+  isAiSuggestionDue,
+} from '../../core/utils/ai-suggestion.utils';
 import type { AiSuggestedItem } from '../../core/models';
 import { PixCardComponent } from './components/pix-card/pix-card.component';
 import { FamilyChecklistCardComponent } from './components/family-checklist-card/family-checklist-card.component';
@@ -765,6 +769,18 @@ export class EventDetailContainer implements OnInit {
     });
     onCleanup(() => sub.unsubscribe());
   });
+  /** When each link was sent by WhatsApp (by token), live; the owner only, like the draw. */
+  private readonly secretSantaSent = signal<Record<string, string>>({});
+  private readonly watchSecretSantaSent = effect((onCleanup) => {
+    if (!this.showSecretSanta() || !this.isOwner()) {
+      this.secretSantaSent.set({});
+      return;
+    }
+    const sub = this.secretSantaService
+      .watchSent(this.id())
+      .subscribe((sent) => this.secretSantaSent.set(sent));
+    onCleanup(() => sub.unsubscribe());
+  });
   /** When each link was opened (by token), live: links open once. */
   private readonly secretSantaOpenedAt = signal<Record<string, string | null>>({});
   private readonly watchSecretSantaOpened = effect((onCleanup) => {
@@ -889,6 +905,7 @@ export class EventDetailContainer implements OnInit {
   protected readonly secretSantaLinks = computed<SecretSantaShareLink[]>(() => {
     const origin = typeof location === 'undefined' ? '' : location.origin;
     const opened = this.secretSantaOpenedAt();
+    const sent = this.secretSantaSent();
     const profiles = this.publicProfiles();
     const accounts = this.secretSantaAccounts();
     const me = this.memberUid();
@@ -912,6 +929,8 @@ export class EventDetailContainer implements OnInit {
         phone: byId.get(link.participantId)?.phone || link.phone || '',
         url: buildSecretSantaRevealUrl(origin, link.token),
         openedAt: opened[link.token] ?? null,
+        token: link.token,
+        sentAt: sent[link.token] ?? null,
         notifiedInApp: !!link.uid,
         self:
           !!me &&
@@ -1072,16 +1091,23 @@ export class EventDetailContainer implements OnInit {
 
   /**
    * "Sugestões do Organiza AI": for organizers, once 70% of the people they expect confirmed
-   * (`expectedGuests`), until the event starts. With no number yet, the owner (who alone edits
+   * (`expectedGuests`), until the event is over. With no number yet, the owner (who alone edits
    * the event) is asked for it there once someone confirmed.
    */
   protected readonly showAiSuggestions = computed(() => {
     if (!this.canEditEvent() || !this.aiSuggestions.isAvailable()) return false;
+    // While the event runs it still helps (a menu for the days left); once over, what it
+    // suggested stays to read, with no way to ask again.
+    if (this.aiEnded()) return !!this.aiState().suggestion;
     const expected = this.event()?.expectedGuests;
     return expected
       ? isAiSuggestionDue(expected, this.guestCount())
       : this.isOwner() && this.guestCount() >= 1;
   });
+  /** The event is over: the card only shows what was suggested, without "Sugerir itens". */
+  protected readonly aiEnded = computed(() =>
+    hasEventEnded(this.event()?.date, this.event()?.endDate),
+  );
   protected readonly savingExpected = signal(false);
 
   /** "Quantas pessoas você espera?" from the card: the same field as in the editor. */
@@ -1101,7 +1127,9 @@ export class EventDetailContainer implements OnInit {
   /** After a reload, the suggestion saved on the event shows again. */
   private readonly restoreAiSuggestion = effect(() => {
     const key = this.event()?.aiSuggestionKey;
-    if (this.showAiSuggestions() && key) {
+    // Over: read back what was suggested, so the card can still show it.
+    const wanted = this.showAiSuggestions() || (this.aiEnded() && this.canEditEvent());
+    if (wanted && key) {
       untracked(() => void this.aiSuggestions.restore(this.id(), key));
     }
   });
@@ -1113,6 +1141,7 @@ export class EventDetailContainer implements OnInit {
       category: event.category || event.title,
       people: Math.max(event.expectedGuests, this.guestCount()),
       items: this.itemNames(),
+      days: aiMenuWindow(event.date, event.endDate).days,
     });
   }
 
@@ -1128,6 +1157,12 @@ export class EventDetailContainer implements OnInit {
       this.feedback.error(explainError('Não foi possível adicionar o item.', error));
     }
   }
+
+  /** The menu's first day: the event's, or today while it runs (labels "Dia 1 · …"). */
+  protected readonly aiMenuStart = computed(() => {
+    const event = this.event();
+    return event ? aiMenuWindow(event.date, event.endDate).start : null;
+  });
 
   /** People going; pets are counted apart (`petCount`). */
   private readonly confirmedCounts = computed(() => {
@@ -1241,6 +1276,10 @@ export class EventDetailContainer implements OnInit {
       withAccount: !!link.notifiedInApp,
     });
     window.open(url, '_blank', 'noopener,noreferrer');
+    // "Enviado" on their row from now on, so the organizer knows who already got it.
+    if (link.token) {
+      this.secretSantaService.markSent(this.id(), link.token).catch(console.error);
+    }
   }
 
   /** What the organizer does with someone's link, from their row in the amigo oculto list. */

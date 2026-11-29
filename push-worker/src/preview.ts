@@ -25,8 +25,21 @@ export interface LinkPreview {
 
 const MAX_REDIRECTS = 5;
 const MAX_HTML_BYTES = 512 * 1024;
-const TIMEOUT_MS = 6000;
+/** Per try: a link may be read up to three times (see USER_AGENTS), so each try is kept short. */
+const TIMEOUT_MS = 4000;
+/**
+ * Stores answer link previews only to crawlers they trust, and each trusts a different one
+ * (Amazon refuses WhatsApp's and accepts ours; Shopee gives its title to WhatsApp's alone).
+ * Tried in turn until one gets a page with something to show, like WhatsApp's own preview.
+ */
+const USER_AGENTS = [
+  'Mozilla/5.0 (compatible; OrganizaAI-LinkPreview/1.0; +https://organizaai.web.app)',
+  'WhatsApp/2.23.20.0',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+] as const;
 export const PREVIEW_CACHE_SECONDS = 24 * 60 * 60;
+/** A page that could not be read is tried again after this. */
+export const PREVIEW_RETRY_SECONDS = 10 * 60;
 
 /** A web address that may be fetched: http(s), a public name, no IP literal, no odd port. */
 export function isFetchable(raw: string): URL | null {
@@ -147,15 +160,14 @@ async function readHead(response: Response): Promise<string> {
 async function fetchPage(
   start: URL,
   fetcher: typeof fetch,
+  userAgent: string,
 ): Promise<{ finalUrl: URL; html: string } | { finalUrl: URL; html: null }> {
   let current = start;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const response = await fetcher(current.href, {
       redirect: 'manual',
       headers: {
-        // Many stores only answer link previews to crawlers they know.
-        'user-agent':
-          'Mozilla/5.0 (compatible; OrganizaAI-LinkPreview/1.0; +https://organizaai.web.app)',
+        'user-agent': userAgent,
         accept: 'text/html,application/xhtml+xml',
         'accept-language': 'pt-BR,pt;q=0.9',
       },
@@ -222,10 +234,30 @@ export async function previewLink(
 ): Promise<LinkPreview | null> {
   const start = isFetchable(raw);
   if (!start) return null;
-  const { finalUrl, html } = await fetchPage(start, fetcher);
-  const page = html
-    ? readPage(html, finalUrl)
-    : { title: '', description: '', image: '', siteName: '', price: '' };
+  let finalUrl = start;
+  let html: string | null = null;
+  let page: Pick<LinkPreview, 'title' | 'description' | 'image' | 'siteName' | 'price'> = {
+    title: '',
+    description: '',
+    image: '',
+    siteName: '',
+    price: '',
+  };
+  for (const userAgent of USER_AGENTS) {
+    const read = await fetchPage(start, fetcher, userAgent);
+    if (read.html === null) {
+      if (html === null) finalUrl = read.finalUrl;
+      continue;
+    }
+    const found = readPage(read.html, read.finalUrl);
+    // A page the store did answer, even bare, beats none; one with a title or picture ends it.
+    if (html === null || found.title || found.image) {
+      finalUrl = read.finalUrl;
+      html = read.html;
+      page = found;
+    }
+    if (found.title || found.image) break;
+  }
   const dangerous = await isDangerous([start.href, finalUrl.href], safeBrowsingKey, fetcher);
   return {
     url: start.href,

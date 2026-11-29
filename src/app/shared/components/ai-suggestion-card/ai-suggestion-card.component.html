@@ -16,6 +16,43 @@
       />
 
       @if (suggestion(); as result) {
+        <!-- The menu first: what to cook with what is on the list; then what is missing for it. -->
+        @if (menu().length) {
+          <section
+            class="ai-card__menu"
+            data-testid="ai-suggestion-menu"
+            aria-label="Cardápio sugerido"
+          >
+            <h3 class="ai-card__section">Cardápio sugerido</h3>
+            @for (day of menu(); track day.day) {
+              <div class="ai-card__day">
+                @if (menuByDay()) {
+                  <p class="ai-card__day-title" data-testid="ai-suggestion-day">
+                    {{ dayLabel(day.day) }}
+                  </p>
+                }
+                <ul class="ai-card__dishes">
+                  @for (dish of day.dishes; track $index) {
+                    <li class="ai-card__dish">
+                      <p class="ai-card__dish-name">
+                        @if (dish.meal) {
+                          <span class="ai-card__meal">{{ dish.meal }}</span>
+                        }
+                        {{ dish.name }}
+                      </p>
+                      @if (dish.uses.length) {
+                        <p class="ai-card__uses">Usa da lista: {{ dish.uses.join(', ') }}</p>
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </section>
+          @if (result.items.length) {
+            <h3 class="ai-card__section">O que falta comprar</h3>
+          }
+        }
         @if (result.items.length) {
           <ul class="ai-card__list" data-testid="ai-suggestion-list">
             @for (item of result.items; track item.name) {
@@ -66,24 +103,26 @@
         </p>
       }
 
-      <div class="ai-card__footer">
-        <p class="ai-card__remaining" data-testid="ai-suggestion-remaining">
-          {{ remainingText() }}
-        </p>
-        @if (remaining()) {
-          <org-button
-            icon="auto_awesome"
-            testId="ai-suggestion-generate"
-            [label]="suggestion() ? 'Sugerir de novo' : 'Sugerir itens'"
-            [variant]="suggestion() ? 'text' : 'primary'"
-            [gradient]="false"
-            [compact]="true"
-            [loading]="loading()"
-            [disabled]="loading()"
-            (pressed)="generate.emit()"
-          />
-        }
-      </div>
+      @if (!ended()) {
+        <div class="ai-card__footer">
+          <p class="ai-card__remaining" data-testid="ai-suggestion-remaining">
+            {{ remainingText() }}
+          </p>
+          @if (remaining()) {
+            <org-button
+              icon="auto_awesome"
+              testId="ai-suggestion-generate"
+              [label]="suggestion() ? 'Sugerir de novo' : 'Sugerir itens'"
+              [variant]="suggestion() ? 'text' : 'primary'"
+              [gradient]="false"
+              [compact]="true"
+              [loading]="loading()"
+              [disabled]="loading()"
+              (pressed)="generate.emit()"
+            />
+          }
+        </div>
+      }
     } @else {
       <org-card-header
         heading="Quer sugestões para a lista?"

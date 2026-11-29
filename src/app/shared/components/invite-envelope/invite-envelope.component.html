@@ -1,5 +1,10 @@
 <org-surface variant="card" [flush]="true" [testId]="testId()">
-  <article class="invite-envelope" [class]="theme().className" [attr.aria-labelledby]="titleId()">
+  <article
+    class="invite-envelope"
+    [class]="theme().className"
+    [attr.aria-labelledby]="titleId()"
+    [appCardLink]="link()"
+  >
     <a
       class="invite-envelope__front"
       data-testid="event-card-link"

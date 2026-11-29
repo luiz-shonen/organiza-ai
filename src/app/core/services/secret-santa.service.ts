@@ -127,6 +127,11 @@ export class SecretSantaService {
     return `events/${eventId}/secretSanta/draw`;
   }
 
+  /** When each link went out by WhatsApp, by token (owner only, beside the draw). */
+  private sentPath(eventId: string): string {
+    return `events/${eventId}/secretSanta/sent`;
+  }
+
   private revealPath(token: string): string {
     return `secretSantaReveals/${token}`;
   }
@@ -333,6 +338,28 @@ export class SecretSantaService {
     });
   }
 
+  /**
+   * When the organizer sent each link by WhatsApp, by token: a new draw or a new link changes the
+   * token, so an old mark never shows on a link nobody sent.
+   */
+  watchSent(eventId: string): Observable<Record<string, string>> {
+    return this.gateway
+      .docSnapshot<{ byToken?: Record<string, string> }>(this.sentPath(eventId))
+      .pipe(
+        map((doc) => doc?.byToken ?? {}),
+        catchError(() => of({})),
+      );
+  }
+
+  /** Marks a link as sent by WhatsApp (the organizer tapped "Enviar no WhatsApp"). */
+  async markSent(eventId: string, token: string, at = new Date().toISOString()): Promise<void> {
+    await this.gateway.setDoc(
+      this.sentPath(eventId),
+      { byToken: { [token]: at } },
+      { merge: true },
+    );
+  }
+
   /** The latest draw; only the event owner may read it. */
   watchDraw(eventId: string): Observable<SecretSantaDraw | null> {
     return this.gateway.docSnapshot<SecretSantaDraw>(this.drawPath(eventId)).pipe(
@@ -438,6 +465,7 @@ export class SecretSantaService {
         batch.delete(this.copyPath(token));
       }
       if (draw) batch.delete(this.drawPath(event.id));
+      batch.delete(this.sentPath(event.id));
       // Only a status: the people and their ideas stay, and so do the settings.
       batch.update(`events/${event.id}`, {
         secretSanta: { ...settings, cancelledAt: now },

@@ -325,33 +325,75 @@ export function buildRsvpSecretSantaEntries(params: {
   });
 }
 
-/** A store where a gift idea can be looked up: its name, its mark and the search address. */
+export type GiftStore = 'Mercado Livre' | 'Amazon' | 'Shopee' | 'Magalu' | 'AliExpress' | 'Google';
+
+/** A store where a gift idea can be looked up: its name, its logo and the search address. */
 export interface GiftSearchLink {
-  readonly store: 'Mercado Livre' | 'Amazon';
+  readonly store: GiftStore;
   readonly icon: string;
+  /** A square app icon that fills the round mark instead of sitting inside it. */
+  readonly fill?: boolean;
   readonly url: string;
 }
 
 /**
- * Searches for a gift idea ("Chinelo, cor verde, tamanho 36") on Mercado Livre and Amazon:
- * plain links that open each store's search, like "Adicionar ao calendário" opens Google's.
+ * What is searched for: the idea without links or what is in brackets ("Brincos PRATA (nada de
+ * dourado)" → "Brincos PRATA"), which only lead a store's search astray.
  */
-export function giftSearchLinks(idea: string): GiftSearchLink[] {
-  const text = idea.trim().replace(/\s+/g, ' ');
+export function giftSearchQuery(idea: string): string {
+  return idea
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\([^)]*\)?|\[[^\]]*\]?/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([,.;:])/g, '$1')
+    .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, '')
+    .slice(0, 100)
+    .trim();
+}
+
+/**
+ * Searches for a gift idea in the big Brazilian stores and on Google Shopping: plain links to
+ * each store's search page, which the phone opens in the store's app when it is installed.
+ * `first` (the store chosen last time) leads the list.
+ */
+export function giftSearchLinks(idea: string, first?: GiftStore | null): GiftSearchLink[] {
+  const text = giftSearchQuery(idea);
   if (!text) return [];
-  return [
+  const q = encodeURIComponent(text);
+  // Words joined by hyphens: the form Mercado Livre's and AliExpress's search pages read.
+  const hyphens = encodeURIComponent(text.replace(/ /g, '-'));
+  const links: GiftSearchLink[] = [
     {
       store: 'Mercado Livre',
       icon: '/icons/mercado-livre.svg',
-      // Mercado Livre's own search pages read the words joined by hyphens.
-      url: `https://lista.mercadolivre.com.br/${encodeURIComponent(text.replace(/ /g, '-'))}`,
+      url: `https://lista.mercadolivre.com.br/${hyphens}`,
+    },
+    { store: 'Amazon', icon: '/icons/amazon.svg', url: `https://www.amazon.com.br/s?k=${q}` },
+    {
+      store: 'Shopee',
+      icon: '/icons/shopee.svg',
+      url: `https://shopee.com.br/search?keyword=${q}`,
     },
     {
-      store: 'Amazon',
-      icon: '/icons/amazon.svg',
-      url: `https://www.amazon.com.br/s?k=${encodeURIComponent(text)}`,
+      store: 'Magalu',
+      icon: '/icons/magalu.svg',
+      url: `https://www.magazineluiza.com.br/busca/${q}/`,
+    },
+    {
+      store: 'AliExpress',
+      icon: '/icons/aliexpress.svg',
+      fill: true,
+      url: `https://pt.aliexpress.com/w/wholesale-${hyphens}.html`,
+    },
+    {
+      store: 'Google',
+      icon: '/icons/google.svg',
+      // udm=28: Google's Shopping tab, prices from many stores side by side.
+      url: `https://www.google.com/search?udm=28&q=${q}`,
     },
   ];
+  const at = links.findIndex((link) => link.store === first);
+  return at > 0 ? [links[at], ...links.slice(0, at), ...links.slice(at + 1)] : links;
 }
 
 /** How a participant's own link opens: it belongs to their account. */

@@ -155,10 +155,12 @@
   text-transform: uppercase;
 }
 
-// The handwritten lines appear as if written, from left to right.
+// The handwritten lines appear as if written, from left to right. "backwards": the clip holds
+// only while waiting and writing, then goes, so a finished line is never cut (Chrome on a phone
+// clipped the swash of the script G of "Guardai" with the clip left in place).
 .invite-paper__greeting {
   animation: invite-paper-write 1.2s calc(var(--invite-start, 0s) + var(--invite-delay, 0.6s))
-    cubic-bezier(0.55, 0, 0.35, 1) both;
+    cubic-bezier(0.55, 0, 0.35, 1) backwards;
   color: var(--org-invite-ink);
   font: var(--org-font-weight-regular) var(--org-font-size-script-lg) / var(--org-line-height-tight)
     var(--org-font-script);
@@ -234,7 +236,7 @@
 
 .invite-paper__signature {
   animation: invite-paper-write 1.3s calc(var(--invite-start, 0s) + var(--invite-delay, 2.1s))
-    cubic-bezier(0.55, 0, 0.35, 1) both;
+    cubic-bezier(0.55, 0, 0.35, 1) backwards;
   color: var(--org-invite-text);
   font: var(--org-font-weight-regular) var(--org-font-size-script-md) / var(--org-line-height-snug)
     var(--org-font-script);
@@ -295,12 +297,14 @@
 }
 
 @keyframes invite-paper-write {
+  // The script's capitals swing out past the left edge (the G of "Guardai"): the left inset
+  // stays negative so the stroke is never cut, and the start sits further right to stay hidden.
   from {
-    clip-path: inset(-20% 100% -20% 0);
+    clip-path: inset(-20% 110% -20% -10%);
   }
 
   to {
-    clip-path: inset(-20% -5% -20% 0);
+    clip-path: inset(-20% -5% -20% -10%);
   }
 }
 

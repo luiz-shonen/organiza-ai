@@ -30,6 +30,10 @@ export interface SecretSantaShareLink {
   readonly notifiedInApp?: boolean;
   /** The organizer's own link: they open it here, with no need to send it to themself. */
   readonly self?: boolean;
+  /** The link's token, to mark it sent. */
+  readonly token?: string;
+  /** When the organizer sent it by WhatsApp; null or missing while not sent. */
+  readonly sentAt?: string | null;
 }
 
 /** "Abriu em 16/11, às 20:49" or "Ainda não abriu". */

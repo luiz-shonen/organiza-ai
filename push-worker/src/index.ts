@@ -2,7 +2,12 @@ import type { VapidKeys } from '@block65/webcrypto-web-push';
 import { lookupAccount, readDocAs } from './firebase';
 import { pushToPerson, type PhoneNotice } from './push';
 import { firstTime, isSubscription, removeDevices, saveDevice, uidByEmail } from './subscriptions';
-import { PREVIEW_CACHE_SECONDS, previewLink, type LinkPreview } from './preview';
+import {
+  PREVIEW_CACHE_SECONDS,
+  PREVIEW_RETRY_SECONDS,
+  previewLink,
+  type LinkPreview,
+} from './preview';
 
 export interface Env {
   readonly DEVICES: KVNamespace;
@@ -164,10 +169,12 @@ export async function handle(
     if (cached) return reply(request, env, 200, cached);
     const preview = await previewLink(raw, env.SAFE_BROWSING_API_KEY, fetcher);
     if (!preview) return reply(request, env, 400);
-    // A check that failed is not kept: the next person tries again.
+    // A check that failed is not kept: the next person tries again. A page the store would not
+    // show (blocked, or nothing to show) is kept only a few minutes, not a whole day.
     if (preview.dangerous !== null || !env.SAFE_BROWSING_API_KEY) {
+      const bare = preview.unreadable || (!preview.title && !preview.image);
       await env.DEVICES.put(key, JSON.stringify(preview), {
-        expirationTtl: PREVIEW_CACHE_SECONDS,
+        expirationTtl: bare ? PREVIEW_RETRY_SECONDS : PREVIEW_CACHE_SECONDS,
       });
     }
     return reply(request, env, 200, preview);

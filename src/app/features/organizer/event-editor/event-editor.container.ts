@@ -46,6 +46,8 @@ import {
   toDrawDate,
   countGuests,
   splitGuestsByApproval,
+  aiMenuWindow,
+  hasEventEnded,
   isAiSuggestionDue,
 } from '../../../core/utils';
 import { AiSuggestionService } from '../../../core/services/ai-suggestion.service';
@@ -199,12 +201,18 @@ export class EventEditorContainer implements OnInit {
    */
   protected readonly showAiSuggestions = computed(() => {
     const event = this.currentEvent();
-    if (!this.isEditing() || hasStarted(event?.date) || !this.aiSuggestions.isAvailable()) {
-      return false;
-    }
+    if (!this.isEditing() || !this.aiSuggestions.isAvailable()) return false;
+    // While the event runs it still helps (a menu for the days left); once over, what it
+    // suggested stays to read, with no way to ask again.
+    if (this.aiEnded()) return !!this.aiState().suggestion;
     return event?.expectedGuests
       ? isAiSuggestionDue(event.expectedGuests, this.confirmedPeople())
       : this.isOwner() && this.confirmedPeople() >= 1;
+  });
+  /** The event is over: the card only shows what was suggested, without "Sugerir itens". */
+  protected readonly aiEnded = computed(() => {
+    const event = this.currentEvent();
+    return hasEventEnded(event?.date, event?.endDate);
   });
   protected readonly savingExpected = signal(false);
 
@@ -227,11 +235,18 @@ export class EventEditorContainer implements OnInit {
     }
   }
   protected readonly aiState = computed(() => this.aiSuggestions.stateFor(this.id() ?? ''));
+  /** The menu's first day: the event's, or today while it runs (labels "Dia 1 · …"). */
+  protected readonly aiMenuStart = computed(() => {
+    const event = this.currentEvent();
+    return event ? aiMenuWindow(event.date, event.endDate).start : null;
+  });
   protected readonly itemNames = computed(() => this.items().map((item) => item.name));
   private readonly restoreAiSuggestion = effect(() => {
     const key = this.currentEvent()?.aiSuggestionKey;
     const eventId = this.id();
-    if (this.showAiSuggestions() && key && eventId) {
+    // Over: read back what was suggested, so the card can still show it.
+    const wanted = this.showAiSuggestions() || (this.aiEnded() && this.isEditing());
+    if (wanted && key && eventId) {
       untracked(() => void this.aiSuggestions.restore(eventId, key));
     }
   });
@@ -244,6 +259,7 @@ export class EventEditorContainer implements OnInit {
       category: event.category || event.title,
       people: Math.max(event.expectedGuests, this.confirmedPeople()),
       items: this.itemNames(),
+      days: aiMenuWindow(event.date, event.endDate).days,
     });
   }
 

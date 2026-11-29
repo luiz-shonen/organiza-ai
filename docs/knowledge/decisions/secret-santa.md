@@ -211,8 +211,13 @@ never scrolling** when there is nothing more to read (only gift ideas, below the
   sound). "Guardai segredo até a troca de presentes.", then, on the paper, the note "**Este link só
   abre uma vez.** Anote o nome antes de fechar a tela." between two fine gold rules (not an amber
   box), and **Esconder** / **Ver o evento**. Gift ideas sit on the paper, above "Guardai segredo", under "O que Leonardo quer ganhar" (the paper's serif),
-  in the note's size, one per line between fine gold rules, each with round Mercado Livre and
-  Amazon marks (48px targets) that open the store's search in a new tab (`window.open`).
+  in the note's size, one per line between fine gold rules, numbered in gold script (centred on
+  the line), with a gold magnifier (48px target) at the end. It opens **Onde procurar?**, a sheet
+  with six stores in a 3×2 grid: Mercado Livre, Amazon, Shopee, Magalu, Casas Bahia and Google
+  (Shopping tab). Each is a plain link (`target="_blank"`), so a phone opens the store's app when
+  it is installed; the store chosen last leads the list (`localStorage`). The search leaves out
+  links and what is in brackets (`giftSearchQuery`). Two round marks per line squeezed long ideas
+  into four or five lines on a phone, hence one button and the sheet.
 - **Em segredo** (after Esconder): the same paper with **Mostrar de novo** and the same note.
 - **Este link já foi aberto**: "Olá, Jéssica!", a purple wax seal with a lock, when it was opened,
   "peça um novo link para quem organiza o evento" and "Não foi você que abriu? Então alguém viu o

@@ -19,10 +19,15 @@ import {
   UserService,
 } from '../../core/services';
 import { secretSantaNotificationId, type SecretSantaReveal } from '../../core/models';
-import { giftSearchLinks } from '../../core/utils/secret-santa.utils';
+import {
+  giftSearchLinks,
+  giftSearchQuery,
+  type GiftStore,
+} from '../../core/utils/secret-santa.utils';
 import { explainError } from '../../core/utils';
 import {
   FeedbackService,
+  OrgBottomSheetComponent,
   OrgButtonComponent,
   OrgIconComponent,
   OrgLoadingStateComponent,
@@ -58,6 +63,7 @@ function isPermissionError(error: unknown): boolean {
     LinkedTextComponent,
     InvitePaperComponent,
     NgTemplateOutlet,
+    OrgBottomSheetComponent,
     OrgButtonComponent,
     OrgIconComponent,
     OrgLoadingStateComponent,
@@ -80,7 +86,14 @@ export class SecretSantaRevealContainer {
   ].map(([x, y, d]) => ({ x, y, delay: `${d + 1.6}s` }));
 
   /** "Mercado Livre" and "Amazon" searches for a gift idea. */
-  protected readonly searchLinks = giftSearchLinks;
+  protected readonly searchQuery = giftSearchQuery;
+  /** The gift idea whose stores are open ("Onde procurar?"), or null. */
+  protected readonly searching = signal<string | null>(null);
+  /** The store chosen last time, first in the list (kept on this device). */
+  private readonly lastStore = signal<GiftStore | null>(readLastStore());
+  protected readonly storeLinks = computed(() =>
+    giftSearchLinks(this.searching() ?? '', this.lastStore()),
+  );
 
   private readonly secretSantaService = inject(SecretSantaService);
   private readonly confetti = inject(ConfettiService);
@@ -128,10 +141,18 @@ export class SecretSantaRevealContainer {
     return name.split(/\s+/)[0] || name;
   });
 
-  /** A store's search opens in a new tab, keeping the result on this one. */
-  protected openStore(event: MouseEvent, url: string): void {
-    event.preventDefault();
-    window.open(url, '_blank', 'noopener,noreferrer');
+  /**
+   * The link itself opens the store (in a new tab, or the store's app on a phone): only the
+   * choice is kept, to lead the list next time, and the sheet closes.
+   */
+  protected chooseStore(store: GiftStore): void {
+    this.lastStore.set(store);
+    try {
+      localStorage.setItem(LAST_STORE_KEY, store);
+    } catch {
+      // Private mode or storage off: the order simply is not remembered.
+    }
+    this.searching.set(null);
   }
 
   /** "16 de novembro, às 20:49", when the link was opened; '' when unknown. */
@@ -277,5 +298,15 @@ export class SecretSantaRevealContainer {
   protected openEvent(): void {
     const eventId = this.reveal()?.eventId;
     if (eventId) void this.router.navigate(['/evento', eventId]);
+  }
+}
+
+const LAST_STORE_KEY = 'organizaai.giftStore';
+
+function readLastStore(): GiftStore | null {
+  try {
+    return (localStorage.getItem(LAST_STORE_KEY) as GiftStore | null) ?? null;
+  } catch {
+    return null;
   }
 }

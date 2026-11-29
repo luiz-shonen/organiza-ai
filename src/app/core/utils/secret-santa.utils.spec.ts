@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   giftSearchLinks,
+  giftSearchQuery,
   buildSecretSantaMessage,
   noticeBodyNow,
   secretSantaNoticeBody,
@@ -120,20 +121,46 @@ describe('secret santa sharing', () => {
     );
   });
 
-  it('searches a gift idea on Mercado Livre and Amazon', () => {
-    expect(giftSearchLinks('  Chinelo, cor verde,  tamanho 36 ')).toEqual([
-      {
-        store: 'Mercado Livre',
-        icon: '/icons/mercado-livre.svg',
-        url: 'https://lista.mercadolivre.com.br/Chinelo%2C-cor-verde%2C-tamanho-36',
-      },
-      {
-        store: 'Amazon',
-        icon: '/icons/amazon.svg',
-        url: 'https://www.amazon.com.br/s?k=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
-      },
+  it('searches a gift idea in six stores, each in its own address format', () => {
+    const links = giftSearchLinks('  Chinelo, cor verde,  tamanho 36 ');
+    expect(links.map((link) => link.store)).toEqual([
+      'Mercado Livre',
+      'Amazon',
+      'Shopee',
+      'Magalu',
+      'Casas Bahia',
+      'Google',
+    ]);
+    expect(links.map((link) => link.url)).toEqual([
+      'https://lista.mercadolivre.com.br/Chinelo%2C-cor-verde%2C-tamanho-36',
+      'https://www.amazon.com.br/s?k=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
+      'https://shopee.com.br/search?keyword=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
+      'https://www.magazineluiza.com.br/busca/Chinelo%2C%20cor%20verde%2C%20tamanho%2036/',
+      'https://www.casasbahia.com.br/Chinelo%2C%20cor%20verde%2C%20tamanho%2036/b',
+      'https://www.google.com/search?udm=28&q=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
     ]);
     expect(giftSearchLinks('   ')).toEqual([]);
+  });
+
+  it('puts the store chosen last time first', () => {
+    expect(giftSearchLinks('Chinelo', 'Shopee').map((link) => link.store)).toEqual([
+      'Shopee',
+      'Mercado Livre',
+      'Amazon',
+      'Magalu',
+      'Casas Bahia',
+      'Google',
+    ]);
+  });
+
+  it('searches without links or what is in brackets', () => {
+    expect(giftSearchQuery('Conjunto de Brincos e Anéis PRATA (nada de dourado, PRATA)')).toBe(
+      'Conjunto de Brincos e Anéis PRATA',
+    );
+    expect(giftSearchQuery('Livro Percy Jackson https://amzn.to/abc, capa dura')).toBe(
+      'Livro Percy Jackson capa dura',
+    );
+    expect(giftSearchQuery('(qualquer coisa)')).toBe('');
   });
 
   it('opens the chat with the participant when the phone is valid', () => {

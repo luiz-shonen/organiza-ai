@@ -134,19 +134,39 @@ describe('SecretSantaRevealContainer', () => {
     expect(el().textContent).toContain('Natal 2026 da família');
     expect(byTestId('secret-santa-receiver')?.textContent).toContain('Luiz');
     expect(byTestId('secret-santa-gifts')?.textContent).toContain('Chinelo, cor verde, tamanho 36');
-    // Each idea can be looked up on Mercado Livre and Amazon, in a new tab.
-    const searches = Array.from(
+    // Each idea is numbered; its magnifier opens "Onde procurar?" with six stores, new tab each.
+    const search = byTestId('secret-santa-gift-search') as HTMLButtonElement;
+    expect(search.getAttribute('aria-label')).toBe(
+      'Buscar Chinelo, cor verde, tamanho 36 nas lojas',
+    );
+    expect(byTestId('secret-santa-stores')).toBeNull();
+    search.click();
+    fixture.detectChanges();
+    const stores = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
-        '[data-testid="secret-santa-gift-search"]',
+        '[data-testid="secret-santa-store"]',
       ),
     );
-    expect(searches.map((link) => link.getAttribute('aria-label'))).toEqual([
-      'Buscar Chinelo, cor verde, tamanho 36 na Mercado Livre',
-      'Buscar Chinelo, cor verde, tamanho 36 na Amazon',
-    ]);
-    expect(searches[0].href).toContain('lista.mercadolivre.com.br/Chinelo');
-    expect(searches[1].href).toContain('amazon.com.br/s?k=Chinelo');
-    expect(searches[1].target).toBe('_blank');
+    expect(
+      stores.map((link) => link.querySelector('.reveal-stores__name')?.textContent?.trim()),
+    ).toEqual(['Mercado Livre', 'Amazon', 'Shopee', 'Magalu', 'Casas Bahia', 'Google']);
+    expect(stores[0].href).toContain('lista.mercadolivre.com.br/Chinelo');
+    expect(stores[2].href).toContain('shopee.com.br/search?keyword=Chinelo');
+    expect(stores[2].target).toBe('_blank');
+
+    // The chosen store closes the sheet and leads the list next time.
+    stores[2].addEventListener('click', (event) => event.preventDefault());
+    stores[2].click();
+    fixture.detectChanges();
+    expect(byTestId('secret-santa-stores')).toBeNull();
+    search.click();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="secret-santa-store"]')
+        ?.textContent?.trim(),
+    ).toContain('Shopee');
+    localStorage.removeItem('organizaai.giftStore');
     expect(confetti.fireCelebration).toHaveBeenCalledTimes(1);
   });
 

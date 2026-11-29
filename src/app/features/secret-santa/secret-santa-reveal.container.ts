@@ -144,10 +144,13 @@ export class SecretSantaRevealContainer {
   });
 
   /**
-   * The link itself opens the store (in a new tab, or the store's app on a phone): only the
-   * choice is kept, to lead the list next time, and the sheet closes.
+   * The store opens in a new tab, always: closing the sheet takes the link off the page during the
+   * tap, and a phone then opened it in this same tab, losing the result. A phone still offers the
+   * store's app for the new tab when it has one. The choice leads the list next time.
    */
-  protected chooseStore(store: GiftStore): void {
+  protected chooseStore(event: MouseEvent, store: GiftStore, url: string): void {
+    event.preventDefault();
+    window.open(url, '_blank', 'noopener,noreferrer');
     this.lastStore.set(store);
     try {
       localStorage.setItem(LAST_STORE_KEY, store);

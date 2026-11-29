@@ -154,10 +154,16 @@ describe('SecretSantaRevealContainer', () => {
     expect(stores[2].href).toContain('shopee.com.br/search?keyword=Chinelo');
     expect(stores[2].target).toBe('_blank');
 
-    // The chosen store closes the sheet and leads the list next time.
-    stores[2].addEventListener('click', (event) => event.preventDefault());
+    // The chosen store opens in a new tab, closes the sheet and leads the list next time.
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     stores[2].click();
     fixture.detectChanges();
+    expect(open).toHaveBeenCalledWith(
+      expect.stringContaining('shopee.com.br/search?keyword=Chinelo'),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    open.mockRestore();
     expect(byTestId('secret-santa-stores')).toBeNull();
     search.click();
     fixture.detectChanges();

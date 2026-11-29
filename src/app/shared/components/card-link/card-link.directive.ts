@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 /** What already does something on its own: a tap there is not a tap on the card. */
 const INTERACTIVE =
   'a, button, input, select, textarea, label, [role="button"], [role="checkbox"], ' +
-  'mat-expansion-panel, org-expansion-panel, mat-chip-option';
+  'org-expansion-panel';
 
 /**
  * Makes a whole event card open its page: a tap anywhere on it navigates, except on what is

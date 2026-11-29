@@ -3,7 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <title>Organiza AI · Festas e eventos em família</title>
-    <script src="runtime-config.js"></script>
+    <!-- From the root: this tag comes before <base>, so a plain "runtime-config.js" was read
+         against the page (/evento/abc/runtime-config.js), a 404 on every direct link. -->
+    <script src="/runtime-config.js"></script>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta

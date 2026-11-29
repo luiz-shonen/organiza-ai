@@ -225,13 +225,27 @@ describe('secret santa Firestore rules contract', () => {
     await assertSucceeds(setDoc(entry, participant));
   });
 
-  it('keeps the draw, with every link, to the owner', async () => {
+  it('keeps the draw, with every link, to whoever organizes: the owner and the collaborators', async () => {
     const draw = { drawnAt: 'now', participantIds: ['p1'], links: [] };
     await assertSucceeds(setDoc(doc(accountDb('owner-uid'), 'events/e/secretSanta/draw'), draw));
     await assertSucceeds(getDoc(doc(accountDb('owner-uid'), 'events/e/secretSanta/draw')));
-    await assertFails(getDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw')));
-    await assertFails(setDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw'), draw));
+    // A collaborator runs the amigo oculto like the owner: reads, draws again, deletes.
+    await assertSucceeds(getDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw')));
+    await assertSucceeds(setDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw'), draw));
+    await assertSucceeds(deleteDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw')));
+    await assertFails(getDoc(doc(accountDb('outsider-uid'), 'events/e/secretSanta/draw')));
+    await assertFails(setDoc(doc(accountDb('outsider-uid'), 'events/e/secretSanta/draw'), draw));
     await assertFails(getDoc(doc(visitorDb(), 'events/e/secretSanta/draw')));
+  });
+
+  it('lets whoever organizes mark a link sent by WhatsApp, and nothing else in that doc', async () => {
+    const sent = doc(accountDb('collab-uid'), 'events/e/secretSanta/sent');
+    await assertSucceeds(setDoc(sent, { byToken: { 'tok-1': '2026-11-29T10:00:00.000Z' } }));
+    await assertSucceeds(getDoc(doc(accountDb('owner-uid'), 'events/e/secretSanta/sent')));
+    await assertFails(setDoc(sent, { byToken: {}, drawnAt: 'now' }));
+    await assertFails(
+      setDoc(doc(accountDb('outsider-uid'), 'events/e/secretSanta/sent'), { byToken: {} }),
+    );
   });
 
   it('lets the owner draw only from the draw day chosen for the event', async () => {
@@ -264,7 +278,7 @@ describe('secret santa Firestore rules contract', () => {
     await assertFails(getDocs(collection(accountDb('owner-uid'), 'secretSantaReveals')));
   });
 
-  it('lets only the owner draw (create and delete links) in one batch', async () => {
+  it('lets whoever organizes draw (create and delete links) in one batch', async () => {
     const owner = accountDb('owner-uid');
     const batch = writeBatch(owner);
     batch.delete(doc(owner, 'secretSantaReveals/tok-1'));
@@ -277,9 +291,29 @@ describe('secret santa Firestore rules contract', () => {
     await assertSucceeds(batch.commit());
 
     const collab = accountDb('collab-uid');
-    await assertFails(setDoc(doc(collab, 'secretSantaReveals/tok-3'), reveal));
-    await assertFails(deleteDoc(doc(collab, 'secretSantaReveals/tok-2')));
+    await assertSucceeds(setDoc(doc(collab, 'secretSantaReveals/tok-3'), reveal));
+    await assertSucceeds(deleteDoc(doc(collab, 'secretSantaReveals/tok-2')));
+    const outsider = accountDb('outsider-uid');
+    await assertFails(setDoc(doc(outsider, 'secretSantaReveals/tok-5'), reveal));
+    await assertFails(deleteDoc(doc(outsider, 'secretSantaReveals/tok-3')));
     await assertFails(setDoc(doc(visitorDb(), 'secretSantaReveals/tok-4'), reveal));
+  });
+
+  it('lets a collaborator change the amigo oculto of the event, and nothing else in it', async () => {
+    const collab = accountDb('collab-uid');
+    const event = doc(collab, 'events/e');
+    const before = (await getDoc(doc(accountDb('owner-uid'), 'events/e'))).data() ?? {};
+    const santa = (before['secretSanta'] ?? {}) as Record<string, unknown>;
+    await assertSucceeds(updateDoc(event, { secretSanta: { ...santa, selfJoin: false } }));
+    await assertFails(updateDoc(event, { title: 'Outro nome' }));
+    await assertFails(
+      updateDoc(event, { secretSanta: { ...santa, selfJoin: true }, title: 'Outro nome' }),
+    );
+    await assertFails(
+      updateDoc(doc(accountDb('outsider-uid'), 'events/e'), {
+        secretSanta: { ...santa, selfJoin: true },
+      }),
+    );
   });
 
   it('refuses links that change, carry markup or point to an event the account does not own', async () => {

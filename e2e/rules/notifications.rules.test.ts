@@ -75,7 +75,8 @@ describe('in-app notifications Firestore rules contract', () => {
   });
 
   it('refuses a notice from anyone else, for another id, or pointing outside the app', async () => {
-    await assertFails(setDoc(doc(accountDb('collab-uid'), path), notice));
+    // A collaborator runs the amigo oculto like the owner, so they tell the participants too.
+    await assertSucceeds(setDoc(doc(accountDb('collab-uid'), path), notice));
     await assertFails(setDoc(doc(accountDb('stranger-uid'), path), notice));
     const owner = accountDb('owner-uid');
     await assertFails(setDoc(doc(owner, 'users/guest-uid/notifications/other'), notice));

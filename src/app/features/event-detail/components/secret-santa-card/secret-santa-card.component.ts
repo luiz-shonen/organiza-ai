@@ -10,6 +10,10 @@ import {
   secretSantaSteps,
 } from '../secret-santa-steps/secret-santa-steps.component';
 import {
+  SECRET_SANTA_REVEAL_BANNER,
+  SecretSantaBannerComponent,
+} from '../secret-santa-banner/secret-santa-banner.component';
+import {
   OrgBadgeComponent,
   OrgBannerComponent,
   OrgButtonComponent,
@@ -55,6 +59,7 @@ export function linkStatus(openedAt: string | null): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     SecretSantaStepsComponent,
+    SecretSantaBannerComponent,
     OrgBadgeComponent,
     OrgBannerComponent,
     OrgButtonComponent,
@@ -67,8 +72,6 @@ export function linkStatus(openedAt: string | null): string {
 })
 export class SecretSantaCardComponent {
   public readonly participants = input<readonly SecretSantaParticipant[]>([]);
-  /** Only the owner draws and sends the links. */
-  public readonly isOwner = input(false);
   /** The event is cancelled: the card only shows where things stand, with no action. */
   public readonly locked = input(false);
   /** The organizer's description: gift value, rules, when gifts are swapped. */
@@ -92,6 +95,13 @@ export class SecretSantaCardComponent {
   );
   /** "Reabrir amigo oculto": open again, then its settings in the editor. */
   public readonly reopen = output<void>();
+  /**
+   * The person also takes part and has their link in a notice: "Seu amigo oculto chegou!" with
+   * "Ver", as the guests see it (a collaborator cannot read the draw's links).
+   */
+  public readonly canReveal = input(false);
+  public readonly openReveal = output<void>();
+  protected readonly revealBanner = SECRET_SANTA_REVEAL_BANNER;
   public readonly reopening = input(false);
   public readonly links = input<readonly SecretSantaShareLink[]>([]);
   /** Someone was added or removed after the draw. */
@@ -165,13 +175,5 @@ export class SecretSantaCardComponent {
     if (isNaN(date.getTime())) return 'Amigo oculto cancelado.';
     const day = date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
     return `Amigo oculto cancelado em ${day}. Quem participa e as ideias de presente estão guardados.`;
-  });
-  protected readonly drawnLabel = computed(() => {
-    const iso = this.drawnAt();
-    const date = new Date(iso ?? '');
-    if (!iso || isNaN(date.getTime())) return '';
-    const day = date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
-    const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return `Sorteio feito em ${day}, às ${time}.`;
   });
 }

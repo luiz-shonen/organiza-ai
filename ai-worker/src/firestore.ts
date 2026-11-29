@@ -53,11 +53,20 @@ export function toFields(data: Record<string, unknown>): Record<string, Value> {
 }
 
 export class Firestore {
+  /**
+   * Called on its own, never as `this.fetcher(...)`: Cloudflare's fetch refuses to run as a
+   * method of another object ("Illegal invocation"), which failed every read in production
+   * while the tests (a plain function) passed.
+   */
+  private readonly send: typeof fetch;
+
   constructor(
     private readonly projectId: string,
     private readonly idToken: string,
-    private readonly fetcher: typeof fetch = fetch,
-  ) {}
+    fetcher: typeof fetch = fetch,
+  ) {
+    this.send = (input, init) => fetcher(input, init);
+  }
 
   /** `projects/…/documents/events/abc`, as a write names a document. */
   name(path: string): string {
@@ -71,7 +80,7 @@ export class Firestore {
   /** The document, null when it does not exist; throws when the rules refuse it. */
   async get(path: string): Promise<StoredDoc | null> {
     const encoded = path.split('/').map(encodeURIComponent).join('/');
-    const response = await this.fetcher(this.url(`/${encoded}`), {
+    const response = await this.send(this.url(`/${encoded}`), {
       headers: { authorization: `Bearer ${this.idToken}` },
     });
     if (response.status === 404) return null;
@@ -82,7 +91,7 @@ export class Firestore {
 
   /** All writes at once, or none: the HTTP status of the answer (200 when it went through). */
   async commit(writes: readonly unknown[]): Promise<number> {
-    const response = await this.fetcher(this.url(':commit'), {
+    const response = await this.send(this.url(':commit'), {
       method: 'POST',
       headers: { authorization: `Bearer ${this.idToken}`, 'content-type': 'application/json' },
       body: JSON.stringify({ writes }),

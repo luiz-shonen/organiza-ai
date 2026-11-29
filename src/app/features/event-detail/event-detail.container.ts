@@ -758,8 +758,9 @@ export class EventDetailContainer implements OnInit {
     onCleanup(() => sub.unsubscribe());
   });
 
+  /** The draw and its links, for everyone who organizes: the owner and the collaborators send them. */
   private readonly loadSecretSantaDraw = effect((onCleanup) => {
-    if (!this.showSecretSanta() || !this.isOwner()) {
+    if (!this.showSecretSanta() || !this.canEdit()) {
       this.secretSantaDraw.set(null);
       return;
     }
@@ -769,10 +770,10 @@ export class EventDetailContainer implements OnInit {
     });
     onCleanup(() => sub.unsubscribe());
   });
-  /** When each link was sent by WhatsApp (by token), live; the owner only, like the draw. */
+  /** When each link was sent by WhatsApp (by token), live; for whoever organizes, like the draw. */
   private readonly secretSantaSent = signal<Record<string, string>>({});
   private readonly watchSecretSantaSent = effect((onCleanup) => {
-    if (!this.showSecretSanta() || !this.isOwner()) {
+    if (!this.showSecretSanta() || !this.canEdit()) {
       this.secretSantaSent.set({});
       return;
     }
@@ -1123,6 +1124,8 @@ export class EventDetailContainer implements OnInit {
     }
   }
   protected readonly aiState = computed(() => this.aiSuggestions.stateFor(this.id()));
+  /** Testing on localhost as a super admin: no limit (see AiSuggestionService.testMode). */
+  protected readonly aiTestMode = computed(() => this.aiSuggestions.testMode());
   protected readonly itemNames = computed(() => this.items().map((item) => item.name));
   /** After a reload, the suggestion saved on the event shows again. */
   private readonly restoreAiSuggestion = effect(() => {
@@ -1226,7 +1229,7 @@ export class EventDetailContainer implements OnInit {
 
   protected async onDrawSecretSanta(): Promise<void> {
     const event = this.event();
-    if (!event || !this.isOwner() || this.secretSantaDrawing() || this.lockedNotice()) return;
+    if (!event || !this.canEdit() || this.secretSantaDrawing() || this.lockedNotice()) return;
     // The draw waits for the day chosen for it (the button says so; the rules hold it too).
     const opens = secretSantaDrawDeadline(event.secretSanta?.drawDate);
     if (opens && Date.now() < opens.getTime()) return;
@@ -1305,7 +1308,7 @@ export class EventDetailContainer implements OnInit {
     const draw = this.secretSantaDraw();
     const uid = this.memberUid();
     const saved = draw?.links.find((l) => l.participantId === link.participantId);
-    if (!event || !draw || !uid || !saved || saved.uid || !this.isOwner()) {
+    if (!event || !draw || !uid || !saved || saved.uid || !this.canEdit()) {
       void this.router.navigateByUrl(new URL(link.url).pathname);
       return;
     }
@@ -1328,7 +1331,7 @@ export class EventDetailContainer implements OnInit {
   /** "Cancelar amigo oculto": asks first; the people and their ideas stay saved. */
   protected async onCancelSecretSanta(): Promise<void> {
     const event = this.event();
-    if (!event || !this.isOwner() || this.secretSantaDrawing()) return;
+    if (!event || !this.canEdit() || this.secretSantaDrawing()) return;
     const confirmed = await firstValueFrom(
       this.dialogs.confirm({
         title: 'Cancelar o amigo oculto?',
@@ -1369,7 +1372,7 @@ export class EventDetailContainer implements OnInit {
    */
   protected async onReopenSecretSanta(): Promise<void> {
     const event = this.event();
-    if (!event || !this.isOwner() || this.secretSantaDrawing()) return;
+    if (!event || !this.canEdit() || this.secretSantaDrawing()) return;
     this.secretSantaDrawing.set(true);
     try {
       await this.secretSantaService.reopen(event, Object.values(this.secretSantaAccounts()));
@@ -1395,7 +1398,7 @@ export class EventDetailContainer implements OnInit {
   protected async onResendSecretSanta(link: SecretSantaShareLink): Promise<void> {
     const event = this.event();
     const draw = this.secretSantaDraw();
-    if (!event || !draw || !this.isOwner() || this.secretSantaResendingId() || this.lockedNotice())
+    if (!event || !draw || !this.canEdit() || this.secretSantaResendingId() || this.lockedNotice())
       return;
     const confirmed = await firstValueFrom(
       this.dialogs.confirm({
@@ -1476,7 +1479,7 @@ export class EventDetailContainer implements OnInit {
 
   protected async onSecretSantaSelfJoin(open: boolean): Promise<void> {
     const event = this.event();
-    if (!event?.secretSanta || !this.isOwner() || this.lockedNotice()) return;
+    if (!event?.secretSanta || !this.canEdit() || this.lockedNotice()) return;
     try {
       await this.secretSantaService.setSelfJoin(event.id, event.secretSanta, open);
       this.feedback.success(
@@ -2584,6 +2587,25 @@ export class EventDetailContainer implements OnInit {
   );
   private readonly loadCollaboratorInvites = effect(() => {
     if (this.memberUid()) untracked(() => void this.collaboratorInvites.refresh());
+  });
+
+  /**
+   * An invite that arrives while the person is further down the page (the bell rang): the page
+   * goes up to it, so "Aceitar" is in view. Once per invite; on opening the page it is on top.
+   */
+  private shownCollaboratorInvite: string | null = null;
+  private readonly revealCollaboratorInvite = effect(() => {
+    const invite = this.collaboratorInvite();
+    const key = invite?.id ?? null;
+    if (!key || key === this.shownCollaboratorInvite) return;
+    this.shownCollaboratorInvite = key;
+    if (typeof document === 'undefined') return;
+    setTimeout(() => {
+      const card = document.querySelector('[data-testid="collaborator-invite"]');
+      if (card && card.getBoundingClientRect().top < 0) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
   });
 
   protected async acceptCollaboratorInvite(invite: EventInvitation): Promise<void> {

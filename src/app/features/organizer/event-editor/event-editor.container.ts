@@ -235,6 +235,8 @@ export class EventEditorContainer implements OnInit {
     }
   }
   protected readonly aiState = computed(() => this.aiSuggestions.stateFor(this.id() ?? ''));
+  /** Testing on localhost as a super admin: no limit (see AiSuggestionService.testMode). */
+  protected readonly aiTestMode = computed(() => this.aiSuggestions.testMode());
   /** The menu's first day: the event's, or today while it runs (labels "Dia 1 · …"). */
   protected readonly aiMenuStart = computed(() => {
     const event = this.currentEvent();

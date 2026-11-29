@@ -108,6 +108,19 @@ Classifique todos os apontamentos ou débitos encontrados rigorosamente de acord
 
 export const ISSUE_PROPOSAL_MARKER = '#### 🚀 Proposta para Nova Issue';
 
+/**
+ * Each review is a comment of its own (the history of every `/review` stays on the PR): its
+ * first line, under the marker, says which commit it read.
+ */
+export function withReviewedCommit(markdown, sha) {
+  const short = /^[0-9a-f]{7,40}$/i.test(sha ?? '') ? sha.slice(0, 7) : '';
+  if (!short) return markdown;
+  const line = `_Revisão do commit \`${short}\`_`;
+  return markdown.includes(REVIEW_COMMENT_MARKER)
+    ? markdown.replace(REVIEW_COMMENT_MARKER, `${REVIEW_COMMENT_MARKER}\n${line}\n`)
+    : `${REVIEW_COMMENT_MARKER}\n${line}\n\n${markdown}`;
+}
+
 // Mirrors docs/knowledge/decisions/workflow.md: a goal, an observable acceptance
 // check and the test that proves it, then implementation.
 export const OUT_OF_SCOPE_ISSUE_GUIDELINES = `
@@ -408,19 +421,6 @@ async function createPRComment(headers, repo, prNumber, body) {
   return res.json();
 }
 
-async function updatePRComment(headers, repo, commentId, body) {
-  const url = `https://api.github.com/repos/${repo}/issues/comments/${commentId}`;
-  const res = await fetch(url, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ body }),
-  });
-  if (!res.ok) {
-    throw new Error(`Falha ao atualizar comentário: ${res.status} ${await res.text()}`);
-  }
-  return res.json();
-}
-
 async function deletePRComment(headers, repo, commentId) {
   const url = `https://api.github.com/repos/${repo}/issues/comments/${commentId}`;
   const res = await fetch(url, {
@@ -623,17 +623,16 @@ async function main() {
       return;
     }
 
-    if (existingReviewComment) {
-      console.log(
-        `🔄 Atualizando comentário de review existente (ID: ${existingReviewComment.id})...`,
-      );
-      await updatePRComment(headers, GITHUB_REPOSITORY, existingReviewComment.id, reviewMarkdown);
-      console.log('✅ Review do Gemini atualizado com sucesso no PR!');
-    } else {
-      console.log(`➕ Publicando novo comentário de review no PR #${PR_NUMBER}...`);
-      await createPRComment(headers, GITHUB_REPOSITORY, PR_NUMBER, reviewMarkdown);
-      console.log('✅ Review do Gemini publicado com sucesso no PR!');
-    }
+    // A new comment every time, never an edit of the last one: each `/review` shows up in the
+    // PR's conversation, and the earlier ones stay to compare.
+    console.log(`➕ Publicando novo comentário de review no PR #${PR_NUMBER}...`);
+    await createPRComment(
+      headers,
+      GITHUB_REPOSITORY,
+      PR_NUMBER,
+      withReviewedCommit(reviewMarkdown, HEAD_SHA),
+    );
+    console.log('✅ Review do Gemini publicado com sucesso no PR!');
   } catch (err) {
     console.error('❌ Falha na execução do Gemini PR Review:');
     console.error(err);

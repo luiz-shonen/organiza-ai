@@ -437,6 +437,49 @@ test.describe('Amigo oculto', () => {
     await expect(card.getByTestId('secret-santa-draw-btn')).toBeDisabled();
   });
 
+  test('a collaborator runs the drawn amigo oculto exactly like the owner', async ({ page }) => {
+    await setupMockAuthSession(page, {
+      uid: 'collab-uid',
+      email: 'collab@organizaai.test',
+      displayName: 'Colaboradora',
+      events: [christmasEvent({ enabled: true, giftOptions: false })],
+      collections: {
+        [`events/${EVENT_ID}/secretSantaParticipants`]: participants,
+        [`events/${EVENT_ID}/secretSanta`]: [
+          {
+            id: 'draw',
+            drawnAt: new Date().toISOString(),
+            participantIds: participants.map((p) => p.id),
+            links: participants.map((p, i) => ({
+              participantId: p.id,
+              token: `tok-${i}`,
+              receiverId: participants[(i + 1) % participants.length].id,
+            })),
+          },
+        ],
+      },
+    });
+    await page.goto(`/evento/${EVENT_ID}`);
+
+    const card = page.getByTestId('secret-santa-card');
+    // The same as the owner: how many opened, each person's link and what to do with it.
+    await expect(card.getByTestId('secret-santa-drawn')).toContainText('0 de 3 já abriram');
+    const rows = card.getByTestId('secret-santa-participant');
+    await expect(rows).toHaveCount(3);
+    await expect(
+      rows.filter({ hasText: 'Luiz' }).getByTestId('secret-santa-link-status'),
+    ).toHaveText('Ainda não abriu');
+    await rows.filter({ hasText: 'Luiz' }).getByTestId('secret-santa-menu-btn').click();
+    await expect(page.getByTestId('secret-santa-copy-btn')).toBeVisible();
+    await expect(page.getByTestId('secret-santa-whatsapp-btn')).toBeVisible();
+    // Luiz was added by hand: a new link for him, as the owner has.
+    await expect(page.getByTestId('secret-santa-new-link-btn')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card.getByTestId('secret-santa-redraw-btn')).toBeVisible();
+    await expect(card.getByTestId('secret-santa-cancel-btn')).toBeVisible();
+    await expect(card.getByTestId('secret-santa-leak-hint')).toContainText('Sorteie de novo.');
+  });
+
   test('a renamed account shows its profile name in the draw links, the list and the declines', async ({
     page,
   }) => {
@@ -481,7 +524,7 @@ test.describe('Amigo oculto', () => {
     await expect(page.getByTestId('guest-list-card')).toContainText('Jéssica Araújo');
   });
 
-  test('a collaborator sees the participants but cannot draw', async ({ page }) => {
+  test('a collaborator draws like the owner', async ({ page }) => {
     await setupMockAuthSession(page, {
       uid: 'collab-uid',
       email: 'collab@organizaai.test',
@@ -493,7 +536,9 @@ test.describe('Amigo oculto', () => {
 
     const card = page.getByTestId('secret-santa-card');
     await expect(card).toBeVisible();
-    await expect(card.getByTestId('secret-santa-draw-btn')).toHaveCount(0);
+    await expect(card.getByTestId('secret-santa-draw-btn')).toBeEnabled();
+    await card.getByTestId('secret-santa-draw-btn').click();
+    await expect(card.getByTestId('secret-santa-drawn')).toContainText('0 de 3 já abriram');
   });
 
   test('a guest sees who is in the amigo oculto and their gift ideas, never the phones', async ({

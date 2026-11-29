@@ -28,7 +28,8 @@ type RuntimeGlobal = typeof globalThis & {
   __organizaAiRuntimeConfig?: OrganizaAiRuntimeConfig;
 };
 
-const RUNTIME_CONFIG_URL = 'runtime-config.js';
+/** From the root, whatever page the app opened on. */
+const RUNTIME_CONFIG_URL = '/runtime-config.js';
 
 /** The key E2E tests serve themselves; it only reaches Firebase when the real one is missing. */
 export const PLACEHOLDER_FIREBASE_API_KEY = 'test-firebase-api-key';

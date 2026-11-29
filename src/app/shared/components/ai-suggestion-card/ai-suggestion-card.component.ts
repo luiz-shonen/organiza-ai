@@ -54,6 +54,8 @@ export class AiSuggestionCardComponent {
   public readonly startDate = input<string | null>(null);
   /** The event is over: what was suggested stays to read; nothing more to ask for. */
   public readonly ended = input(false);
+  /** Testing on localhost as a super admin: the button always there, no count. */
+  public readonly unlimited = input(false);
   public readonly generate = output<void>();
   public readonly add = output<AiSuggestedItem>();
   public readonly expectedSave = output<number>();
@@ -74,7 +76,9 @@ export class AiSuggestionCardComponent {
   }
 
   protected readonly limit = AI_SUGGESTIONS_PER_EVENT;
-  protected readonly remaining = computed(() => Math.max(0, this.limit - this.used()));
+  protected readonly remaining = computed(() =>
+    this.unlimited() ? this.limit : Math.max(0, this.limit - this.used()),
+  );
   protected readonly loading = computed(() => this.state().status === 'loading');
   protected readonly suggestion = computed(() => this.state().suggestion);
   private readonly onList = computed(
@@ -82,6 +86,7 @@ export class AiSuggestionCardComponent {
   );
 
   protected readonly remainingText = computed(() => {
+    if (this.unlimited()) return 'Teste local: sem limite de sugestões e sem cache.';
     const left = this.remaining();
     if (!left) return `Este evento já usou as ${this.limit} sugestões do Organiza AI.`;
     return left === 1

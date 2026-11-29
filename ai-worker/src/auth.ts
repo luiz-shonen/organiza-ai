@@ -43,13 +43,13 @@ function json(part: string): Record<string, unknown> | null {
   }
 }
 
-/** The account's uid, or null when the token is not a valid one for this project. */
+/** The account: uid, and its e-mail when verified (else ''); null when the token is not valid. */
 export async function verifyIdToken(
   token: string,
   projectId: string,
   fetcher: typeof fetch = fetch,
   now = Date.now(),
-): Promise<{ uid: string } | null> {
+): Promise<{ uid: string; email: string } | null> {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [headerPart, payloadPart, signaturePart] = parts;
@@ -90,5 +90,9 @@ export async function verifyIdToken(
     decode(signaturePart),
     new TextEncoder().encode(`${headerPart}.${payloadPart}`),
   );
-  return valid ? { uid: payload['sub'] } : null;
+  const email =
+    payload['email_verified'] === true && typeof payload['email'] === 'string'
+      ? payload['email'].toLowerCase()
+      : '';
+  return valid ? { uid: payload['sub'], email } : null;
 }

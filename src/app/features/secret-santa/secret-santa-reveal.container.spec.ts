@@ -149,7 +149,7 @@ describe('SecretSantaRevealContainer', () => {
     );
     expect(
       stores.map((link) => link.querySelector('.reveal-stores__name')?.textContent?.trim()),
-    ).toEqual(['Mercado Livre', 'Amazon', 'Shopee', 'Magalu', 'Casas Bahia', 'Google']);
+    ).toEqual(['Mercado Livre', 'Amazon', 'Shopee', 'Magalu', 'AliExpress', 'Google']);
     expect(stores[0].href).toContain('lista.mercadolivre.com.br/Chinelo');
     expect(stores[2].href).toContain('shopee.com.br/search?keyword=Chinelo');
     expect(stores[2].target).toBe('_blank');

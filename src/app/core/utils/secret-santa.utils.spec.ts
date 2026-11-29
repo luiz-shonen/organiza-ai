@@ -128,7 +128,7 @@ describe('secret santa sharing', () => {
       'Amazon',
       'Shopee',
       'Magalu',
-      'Casas Bahia',
+      'AliExpress',
       'Google',
     ]);
     expect(links.map((link) => link.url)).toEqual([
@@ -136,7 +136,7 @@ describe('secret santa sharing', () => {
       'https://www.amazon.com.br/s?k=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
       'https://shopee.com.br/search?keyword=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
       'https://www.magazineluiza.com.br/busca/Chinelo%2C%20cor%20verde%2C%20tamanho%2036/',
-      'https://www.casasbahia.com.br/Chinelo%2C%20cor%20verde%2C%20tamanho%2036/b',
+      'https://pt.aliexpress.com/w/wholesale-Chinelo%2C-cor-verde%2C-tamanho-36.html',
       'https://www.google.com/search?udm=28&q=Chinelo%2C%20cor%20verde%2C%20tamanho%2036',
     ]);
     expect(giftSearchLinks('   ')).toEqual([]);
@@ -148,7 +148,7 @@ describe('secret santa sharing', () => {
       'Mercado Livre',
       'Amazon',
       'Magalu',
-      'Casas Bahia',
+      'AliExpress',
       'Google',
     ]);
   });

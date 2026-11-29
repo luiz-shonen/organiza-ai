@@ -213,7 +213,7 @@ never scrolling** when there is nothing more to read (only gift ideas, below the
   box), and **Esconder** / **Ver o evento**. Gift ideas sit on the paper, above "Guardai segredo", under "O que Leonardo quer ganhar" (the paper's serif),
   in the note's size, one per line between fine gold rules, numbered in gold script (centred on
   the line), with a gold magnifier (48px target) at the end. It opens **Onde procurar?**, a sheet
-  with six stores in a 3×2 grid: Mercado Livre, Amazon, Shopee, Magalu, Casas Bahia and Google
+  with six stores in a 3×2 grid: Mercado Livre, Amazon, Shopee, Magalu, AliExpress and Google
   (Shopping tab). Each is a plain link (`target="_blank"`), so a phone opens the store's app when
   it is installed; the store chosen last leads the list (`localStorage`). The search leaves out
   links and what is in brackets (`giftSearchQuery`). Two round marks per line squeezed long ideas

@@ -325,17 +325,14 @@ export function buildRsvpSecretSantaEntries(params: {
   });
 }
 
-export type GiftStore = 'Mercado Livre' | 'Amazon' | 'Shopee' | 'Magalu' | 'Casas Bahia' | 'Google';
+export type GiftStore = 'Mercado Livre' | 'Amazon' | 'Shopee' | 'Magalu' | 'AliExpress' | 'Google';
 
-/**
- * A store where a gift idea can be looked up: its name, its mark (the store's own logo when the
- * app has one, else its initial in the store's colour) and the search address.
- */
+/** A store where a gift idea can be looked up: its name, its logo and the search address. */
 export interface GiftSearchLink {
   readonly store: GiftStore;
-  readonly icon: string | null;
-  readonly initial: string;
-  readonly color: string;
+  readonly icon: string;
+  /** A square app icon that fills the round mark instead of sitting inside it. */
+  readonly fill?: boolean;
   readonly url: string;
 }
 
@@ -363,48 +360,34 @@ export function giftSearchLinks(idea: string, first?: GiftStore | null): GiftSea
   const text = giftSearchQuery(idea);
   if (!text) return [];
   const q = encodeURIComponent(text);
+  // Words joined by hyphens: the form Mercado Livre's and AliExpress's search pages read.
+  const hyphens = encodeURIComponent(text.replace(/ /g, '-'));
   const links: GiftSearchLink[] = [
     {
       store: 'Mercado Livre',
       icon: '/icons/mercado-livre.svg',
-      initial: 'ML',
-      color: '#2d3277',
-      // Mercado Livre's own search pages read the words joined by hyphens.
-      url: `https://lista.mercadolivre.com.br/${encodeURIComponent(text.replace(/ /g, '-'))}`,
+      url: `https://lista.mercadolivre.com.br/${hyphens}`,
     },
-    {
-      store: 'Amazon',
-      icon: '/icons/amazon.svg',
-      initial: 'a',
-      color: '#050606',
-      url: `https://www.amazon.com.br/s?k=${q}`,
-    },
+    { store: 'Amazon', icon: '/icons/amazon.svg', url: `https://www.amazon.com.br/s?k=${q}` },
     {
       store: 'Shopee',
-      icon: null,
-      initial: 'S',
-      color: '#ee4d2d',
+      icon: '/icons/shopee.svg',
       url: `https://shopee.com.br/search?keyword=${q}`,
     },
     {
       store: 'Magalu',
-      icon: null,
-      initial: 'M',
-      color: '#0086ff',
+      icon: '/icons/magalu.svg',
       url: `https://www.magazineluiza.com.br/busca/${q}/`,
     },
     {
-      store: 'Casas Bahia',
-      icon: null,
-      initial: 'CB',
-      color: '#1b3a9f',
-      url: `https://www.casasbahia.com.br/${q}/b`,
+      store: 'AliExpress',
+      icon: '/icons/aliexpress.svg',
+      fill: true,
+      url: `https://pt.aliexpress.com/w/wholesale-${hyphens}.html`,
     },
     {
       store: 'Google',
-      icon: null,
-      initial: 'G',
-      color: '#4285f4',
+      icon: '/icons/google.svg',
       // udm=28: Google's Shopping tab, prices from many stores side by side.
       url: `https://www.google.com/search?udm=28&q=${q}`,
     },

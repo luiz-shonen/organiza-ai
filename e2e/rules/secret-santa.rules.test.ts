@@ -225,13 +225,25 @@ describe('secret santa Firestore rules contract', () => {
     await assertSucceeds(setDoc(entry, participant));
   });
 
-  it('keeps the draw, with every link, to the owner', async () => {
+  it('shows the draw, with every link, to whoever organizes; only the owner writes it', async () => {
     const draw = { drawnAt: 'now', participantIds: ['p1'], links: [] };
     await assertSucceeds(setDoc(doc(accountDb('owner-uid'), 'events/e/secretSanta/draw'), draw));
     await assertSucceeds(getDoc(doc(accountDb('owner-uid'), 'events/e/secretSanta/draw')));
-    await assertFails(getDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw')));
+    // A collaborator sends the links too, so they read them; drawing stays the owner's.
+    await assertSucceeds(getDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw')));
     await assertFails(setDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw'), draw));
+    await assertFails(deleteDoc(doc(accountDb('collab-uid'), 'events/e/secretSanta/draw')));
     await assertFails(getDoc(doc(visitorDb(), 'events/e/secretSanta/draw')));
+  });
+
+  it('lets whoever organizes mark a link sent by WhatsApp, and nothing else in that doc', async () => {
+    const sent = doc(accountDb('collab-uid'), 'events/e/secretSanta/sent');
+    await assertSucceeds(setDoc(sent, { byToken: { 'tok-1': '2026-11-29T10:00:00.000Z' } }));
+    await assertSucceeds(getDoc(doc(accountDb('owner-uid'), 'events/e/secretSanta/sent')));
+    await assertFails(setDoc(sent, { byToken: {}, drawnAt: 'now' }));
+    await assertFails(
+      setDoc(doc(accountDb('outsider-uid'), 'events/e/secretSanta/sent'), { byToken: {} }),
+    );
   });
 
   it('lets the owner draw only from the draw day chosen for the event', async () => {

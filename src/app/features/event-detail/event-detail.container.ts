@@ -758,8 +758,9 @@ export class EventDetailContainer implements OnInit {
     onCleanup(() => sub.unsubscribe());
   });
 
+  /** The draw and its links, for everyone who organizes: the owner and the collaborators send them. */
   private readonly loadSecretSantaDraw = effect((onCleanup) => {
-    if (!this.showSecretSanta() || !this.isOwner()) {
+    if (!this.showSecretSanta() || !this.canEdit()) {
       this.secretSantaDraw.set(null);
       return;
     }
@@ -769,10 +770,10 @@ export class EventDetailContainer implements OnInit {
     });
     onCleanup(() => sub.unsubscribe());
   });
-  /** When each link was sent by WhatsApp (by token), live; the owner only, like the draw. */
+  /** When each link was sent by WhatsApp (by token), live; for whoever organizes, like the draw. */
   private readonly secretSantaSent = signal<Record<string, string>>({});
   private readonly watchSecretSantaSent = effect((onCleanup) => {
-    if (!this.showSecretSanta() || !this.isOwner()) {
+    if (!this.showSecretSanta() || !this.canEdit()) {
       this.secretSantaSent.set({});
       return;
     }

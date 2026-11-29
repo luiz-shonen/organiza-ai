@@ -905,7 +905,10 @@ service cloud.firestore {
         }
       }
 
-      // The latest amigo oculto draw holds every secret link; only the owner sends them.
+      // The latest amigo oculto draw holds every secret link. Everyone who organizes (the owner
+      // and the collaborators) sees the links and sends them; only the owner draws, draws again
+      // or makes a new link, which change the event. `sent` (when each link went out by
+      // WhatsApp, by token) is written by whoever sent it.
       match /secretSanta/{docId} {
         // Drawing (the first time or again) waits for the draw day chosen for the event, from
         // midnight in Brasília (03:00 UTC); a new link for one person changes no drawnAt.
@@ -921,10 +924,16 @@ service cloud.firestore {
               || request.resource.data.get('drawnAt', null) != resource.data.get('drawnAt', null);
         }
 
-        allow read, delete: if ownsEvent(eventData(eventId));
-        allow create, update: if ownsEvent(eventData(eventId))
-                              && isEventOpen()
-                              && (!drawsNow() || isDrawDayReached());
+        allow read: if managesEvent(eventData(eventId));
+        allow delete: if ownsEvent(eventData(eventId));
+        allow create, update: if (ownsEvent(eventData(eventId))
+                                  && isEventOpen()
+                                  && (!drawsNow() || isDrawDayReached()))
+                              || (docId == 'sent'
+                                  && managesEvent(eventData(eventId))
+                                  && isEventOpen()
+                                  && request.resource.data.keys().hasOnly(['byToken'])
+                                  && request.resource.data.byToken is map);
       }
 
       // Who each collaborator is (their e-mail), for the organizers' "Colaboradores" list: written

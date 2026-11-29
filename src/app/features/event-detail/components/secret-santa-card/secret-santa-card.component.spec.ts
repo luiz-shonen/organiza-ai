@@ -88,6 +88,18 @@ describe('SecretSantaCardComponent', () => {
     expect(cancels).toBe(1);
   });
 
+  it('after the draw, shows a collaborator the same as the owner, without drawing again or cancelling', () => {
+    fixture.componentRef.setInput('drawnAt', '2026-11-16T20:00:00.000Z');
+    fixture.componentRef.setInput('links', links);
+    fixture.detectChanges();
+    expect(el().textContent).toContain('1 de 3 já abriram');
+    expect(el().querySelector('[data-testid="secret-santa-leak-hint"]')?.textContent).toContain(
+      'Avise quem criou o evento para sortear de novo.',
+    );
+    expect(button('secret-santa-redraw-btn')).toBeNull();
+    expect(button('secret-santa-cancel-btn')).toBeNull();
+  });
+
   it('keeps the draw button off until the draw day chosen for the event', () => {
     fixture.componentRef.setInput('isOwner', true);
     fixture.componentRef.setInput('drawDate', '2099-12-20');

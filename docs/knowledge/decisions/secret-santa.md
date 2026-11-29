@@ -146,19 +146,23 @@ A person typed by hand may later join from the invite. Pairs are always an entry
   person (same `drawnAt`) still works. Without a date, any time.
 - `drawSecretSanta` shuffles with Web Crypto into one cycle. One batch writes each pair to
   `secretSantaReveals/{token}` (random UUID) and the list of links to
-  `events/{id}/secretSanta/draw`, owner only. **Only ids**: a link holds the participant's id, the
+  `events/{id}/secretSanta/draw`, read by whoever organizes (owner and collaborators, who send the
+  links too), written by the owner only. **Only ids**: a link holds the participant's id, the
   token, the receiver's id and the account `uid` when there is one; a reveal holds `giverId` and
   `receiverId`. Names, ideas, phones and the event's title are read when shown
   (`describeReveal`, the card's links); draws made before keep the names they wrote.
-- **After the draw the card shows only what matters now**: no sign-up switch, no list, no
-  duplicates. "Sorteio feito em 23 de novembro, às 16:56. 0 de 5 já abriram o link." and three tips
+- **After the draw the card shows only what matters now**, the same to the owner and the
+  collaborators (one card, one list): no sign-up switch, no list, no
+  duplicates. "0 de 5 já abriram o link." (when it was drawn is on the steps) and three tips
   (send each their link; lost it → "Novo link", same result; opened but not by them → draw again),
   then one row per person: name (profile name), phone, "Ainda não abriu" / "Abriu em…",
   "Avisado(a) no app", **Novo link**, **Copiar**, **Enviar no WhatsApp**. The owner's own row has
   only **Abrir link** (opens it in the app) and **Novo link**: nothing to send to themself.
+  What changes the event stays the owner's: **Novo link**, **Sortear de novo**, **Cancelar amigo
+  oculto**; a collaborator's tips say "peça a quem criou o evento" instead.
 - **Enviar no WhatsApp** leaves a mark: beside "Ainda não abriu", WhatsApp's icon and "Enviado"
-  (the tooltip says when). Kept in `events/{id}/secretSanta/sent` (`byToken`, owner only, the
-  draw's rules), by token: a new draw or a new link drops the mark on its own; cancelling deletes
+  (the tooltip says when). Kept in `events/{id}/secretSanta/sent` (`byToken`, written by whoever
+  organizes, only that field), by token: a new draw or a new link drops the mark on its own; cancelling deletes
   the doc. It records the tap, not delivery (the organizer may still close WhatsApp unsent).
 - Header: the tag counts everyone ("4 no sorteio"); under the title, who joined from the invite
   ("2 entraram pelo convite").

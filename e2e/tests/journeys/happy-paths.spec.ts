@@ -579,13 +579,12 @@ test.describe('Happy paths across the app', () => {
       await eventEditorPage.saveEvent();
 
       // Assert snackbar confirmation appears
+      // The app's own toast, by its id: "the first [role=status]" also matched the Pix card's
+      // estimate on the event page, and the check failed whenever that came first.
       const snackBar = page
-        .locator(
-          '[data-testid="feedback-snackbar"], .mdc-snackbar, .mat-mdc-snack-bar-container, [role="status"]',
-        )
-        .first();
+        .getByTestId('feedback-snackbar')
+        .filter({ hasText: /Evento atualizado/i });
       await expect(snackBar).toBeVisible();
-      await expect(snackBar).toContainText(/Evento atualizado/i);
     });
 
     test('should display validation error and disable save when title is cleared', async ({

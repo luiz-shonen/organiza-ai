@@ -765,6 +765,18 @@ export class EventDetailContainer implements OnInit {
     });
     onCleanup(() => sub.unsubscribe());
   });
+  /** When each link was sent by WhatsApp (by token), live; the owner only, like the draw. */
+  private readonly secretSantaSent = signal<Record<string, string>>({});
+  private readonly watchSecretSantaSent = effect((onCleanup) => {
+    if (!this.showSecretSanta() || !this.isOwner()) {
+      this.secretSantaSent.set({});
+      return;
+    }
+    const sub = this.secretSantaService
+      .watchSent(this.id())
+      .subscribe((sent) => this.secretSantaSent.set(sent));
+    onCleanup(() => sub.unsubscribe());
+  });
   /** When each link was opened (by token), live: links open once. */
   private readonly secretSantaOpenedAt = signal<Record<string, string | null>>({});
   private readonly watchSecretSantaOpened = effect((onCleanup) => {
@@ -889,6 +901,7 @@ export class EventDetailContainer implements OnInit {
   protected readonly secretSantaLinks = computed<SecretSantaShareLink[]>(() => {
     const origin = typeof location === 'undefined' ? '' : location.origin;
     const opened = this.secretSantaOpenedAt();
+    const sent = this.secretSantaSent();
     const profiles = this.publicProfiles();
     const accounts = this.secretSantaAccounts();
     const me = this.memberUid();
@@ -912,6 +925,8 @@ export class EventDetailContainer implements OnInit {
         phone: byId.get(link.participantId)?.phone || link.phone || '',
         url: buildSecretSantaRevealUrl(origin, link.token),
         openedAt: opened[link.token] ?? null,
+        token: link.token,
+        sentAt: sent[link.token] ?? null,
         notifiedInApp: !!link.uid,
         self:
           !!me &&
@@ -1241,6 +1256,10 @@ export class EventDetailContainer implements OnInit {
       withAccount: !!link.notifiedInApp,
     });
     window.open(url, '_blank', 'noopener,noreferrer');
+    // "Enviado" on their row from now on, so the organizer knows who already got it.
+    if (link.token) {
+      this.secretSantaService.markSent(this.id(), link.token).catch(console.error);
+    }
   }
 
   /** What the organizer does with someone's link, from their row in the amigo oculto list. */

@@ -240,6 +240,19 @@ export class SecretSantaParticipantsComponent {
     return linkStatus(link.openedAt) + extra;
   }
 
+  /**
+   * "Enviado" beside the status once the organizer sent the link by WhatsApp; its full text
+   * ("Enviado no WhatsApp em 28/11, às 21:30") for the tooltip and screen readers.
+   */
+  protected sentLabel(participant: SecretSantaListedParticipant): string | null {
+    const link = this.linkOf(participant);
+    const date = new Date(link?.sentAt ?? '');
+    if (!link || link.self || !link.sentAt || isNaN(date.getTime())) return null;
+    const day = date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `Enviado no WhatsApp em ${day}, às ${time}`;
+  }
+
   private readonly copyAction: OrgMenuAction = {
     id: 'copy',
     label: 'Copiar link',

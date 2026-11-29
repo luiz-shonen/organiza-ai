@@ -146,6 +146,24 @@ describe('SecretSantaParticipantsComponent', () => {
     expect(statuses[2]).toBe('Fora do sorteio: sorteie de novo');
   });
 
+  it('shows "Enviado" with the WhatsApp mark beside the status once the link was sent', () => {
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.componentRef.setInput('participants', [
+      { id: 'p-ana', name: 'Ana', phone: '11988887777' },
+      { id: 'p-bia', name: 'Bia', phone: '11977776666' },
+    ]);
+    fixture.componentRef.setInput('links', [
+      { ...link('p-ana'), phone: '11988887777', sentAt: '2026-11-28T21:30:00.000Z' },
+      { ...link('p-bia'), phone: '11977776666', sentAt: null },
+    ]);
+    fixture.detectChanges();
+    const sent = [...el().querySelectorAll('[data-testid="secret-santa-link-sent"]')];
+    expect(sent).toHaveLength(1);
+    expect(sent[0].textContent?.trim()).toBe('Enviado');
+    expect(sent[0].getAttribute('aria-label')).toMatch(/^Enviado no WhatsApp em \d{2}\/\d{2}, às /);
+    expect(sent[0].querySelector('img')?.getAttribute('src')).toBe('/icons/whatsapp.svg');
+  });
+
   it('keeps the link in "Mais opções": a new one only for someone added by hand, by the owner', () => {
     const done: string[] = [];
     fixture.componentInstance.linkAction.subscribe(({ action, link: l }) =>

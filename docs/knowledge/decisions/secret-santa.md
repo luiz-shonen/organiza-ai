@@ -156,6 +156,10 @@ A person typed by hand may later join from the invite. Pairs are always an entry
   then one row per person: name (profile name), phone, "Ainda não abriu" / "Abriu em…",
   "Avisado(a) no app", **Novo link**, **Copiar**, **Enviar no WhatsApp**. The owner's own row has
   only **Abrir link** (opens it in the app) and **Novo link**: nothing to send to themself.
+- **Enviar no WhatsApp** leaves a mark: beside "Ainda não abriu", WhatsApp's icon and "Enviado"
+  (the tooltip says when). Kept in `events/{id}/secretSanta/sent` (`byToken`, owner only, the
+  draw's rules), by token: a new draw or a new link drops the mark on its own; cancelling deletes
+  the doc. It records the tap, not delivery (the organizer may still close WhatsApp unsent).
 - Header: the tag counts everyone ("4 no sorteio"); under the title, who joined from the invite
   ("2 entraram pelo convite").
 - While the event is cancelled the card only shows where things stand ("o amigo oculto fica

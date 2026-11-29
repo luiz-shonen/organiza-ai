@@ -11,6 +11,7 @@ import {
   ARCHITECTURAL_GUIDELINES,
   TAXONOMY_GUIDELINES,
   ISSUE_PROPOSAL_MARKER,
+  withReviewedCommit,
   OUT_OF_SCOPE_ISSUE_GUIDELINES,
   parseIssueProposal,
   REQUEST_TIMEOUT_MS,
@@ -163,4 +164,15 @@ test('gemini-pr-review: OUT_OF_SCOPE_ISSUE_GUIDELINES asks for a goal, an accept
   }
   assert.ok(OUT_OF_SCOPE_ISSUE_GUIDELINES.includes('Comece pelo teste que prova o critério'));
   assert.ok(!/TLC|Spec-Driven|EARS|tlc-spec/.test(OUT_OF_SCOPE_ISSUE_GUIDELINES));
+});
+
+test('each review names the commit it read, under the marker', () => {
+  const review = `${REVIEW_COMMENT_MARKER}\n### 🤖 Organiza AI — Code Review pelo Gemini`;
+  const out = withReviewedCommit(review, 'ba5bcca5f00d1e2a3b4c5d6e7f8091a2b3c4d5e6');
+  assert.ok(out.startsWith(`${REVIEW_COMMENT_MARKER}\n_Revisão do commit \`ba5bcca\`_`));
+  assert.ok(out.includes('### 🤖 Organiza AI'));
+  // No marker in the answer: it is put back, with the commit.
+  assert.ok(withReviewedCommit('### Review', 'ba5bcca').startsWith(REVIEW_COMMENT_MARKER));
+  // A ref that is not a commit (local run, "HEAD") adds nothing.
+  assert.equal(withReviewedCommit(review, 'HEAD'), review);
 });

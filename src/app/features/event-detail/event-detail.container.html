@@ -264,7 +264,6 @@
 <ng-template #secretSantaCard let-event let-split="split">
   <app-secret-santa-card
     [participants]="secretSantaParticipants()"
-    [isOwner]="isOwner()"
     [locked]="isCancelled()"
     [rules]="event?.secretSantaRules ?? null"
     [drawnAt]="secretSantaDraw()?.drawnAt ?? event?.secretSanta?.drawnAt ?? null"
@@ -317,7 +316,7 @@
         [maxGiftOptions]="event.secretSanta?.maxGiftOptions ?? 3"
         [self]="secretSantaSelf()"
         [links]="secretSantaLinks()"
-        [canResend]="isOwner()"
+        [canResend]="canEdit()"
         [canEditContacts]="canEditEvent() && !isCancelled()"
         (linkAction)="onSecretSantaLink($event)"
         (updateContact)="updateSecretSantaContact($event)"

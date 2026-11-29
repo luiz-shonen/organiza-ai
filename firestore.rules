@@ -78,7 +78,7 @@ service cloud.firestore {
     match /secretSantaReveals/{token} {
       allow get: if resource == null
                  || isRevealHolder()
-                 || ownsEvent(eventData(resource.data.get('eventId', '')));
+                 || managesEvent(eventData(resource.data.get('eventId', '')));
       allow list: if false;
       // Opening a link of someone without an account spends it: the stamp, and whom they drew is
       // erased (a forwarded link shows nothing). Once only.
@@ -109,10 +109,10 @@ service cloud.firestore {
                          .data.get('replaces', '') == token;
       allow create: if request.resource.data.get('eventId', '') is string
                     && !('replaces' in request.resource.data)
-                    && ownsEvent(eventData(request.resource.data.get('eventId', '')))
+                    && managesEvent(eventData(request.resource.data.get('eventId', '')))
                     && isValidSecretSantaReveal();
       allow create: if isRenewedLink() && isValidSecretSantaReveal();
-      allow delete: if ownsEvent(eventData(resource.data.eventId));
+      allow delete: if managesEvent(eventData(resource.data.eventId));
 
       // A new link for someone added by hand, made from their spent link (whoever holds it, no
       // sign-in: elderly participants open links from WhatsApp): the same giver and person drawn,
@@ -153,13 +153,13 @@ service cloud.firestore {
                    && !('giverUid' in parentReveal())
                    && parentReveal().get('openedAt', null) != null
                    && !('replacedBy' in parentReveal())
-                   // The organizer knows every link: never let them read who drew whom.
-                   && !ownsEvent(eventData(parentReveal().get('eventId', '')));
+                   // The organizers know every link: never let them read who drew whom.
+                   && !managesEvent(eventData(parentReveal().get('eventId', '')));
         // Kept by id (the name and ideas are read when shown); older draws kept the name.
         allow create: if docId == 'result'
                       && request.resource.data.keys().hasOnly(['eventId', 'receiverId', 'receiverName', 'receiverGiftOptions'])
                       && request.resource.data.get('eventId', '') is string
-                      && ownsEvent(eventData(request.resource.data.get('eventId', '')))
+                      && managesEvent(eventData(request.resource.data.get('eventId', '')))
                       && newReveal().get('eventId', '') == request.resource.data.get('eventId', '')
                       && (isFilledText(request.resource.data.get('receiverId', null), 200)
                           || isFilledText(request.resource.data.get('receiverName', null), 120))
@@ -174,7 +174,7 @@ service cloud.firestore {
                       && newReveal().get('eventId', '') == request.resource.data.get('eventId', '')
                       && newReveal().get('receiverName', '') == request.resource.data.get('receiverName', '')
                       && newReveal().get('receiverGiftOptions', []) == request.resource.data.get('receiverGiftOptions', []);
-        allow delete: if resource == null || ownsEvent(eventData(resource.data.get('eventId', '')));
+        allow delete: if resource == null || managesEvent(eventData(resource.data.get('eventId', '')));
       }
 
       function isRevealHolder() {
@@ -445,7 +445,7 @@ service cloud.firestore {
               && data.get('kind', '') == 'secret-santa'
               && data.get('eventId', '') is string
               && notificationId == 'secret-santa_' + data.get('eventId', '')
-              && ownsEvent(eventData(data.get('eventId', '')))
+              && managesEvent(eventData(data.get('eventId', '')))
               && isOptionalString(data.get('eventTitle', null), 200)
               && isFilledText(data.get('title', null), 200)
               && isFilledText(data.get('body', null), 500)
@@ -554,6 +554,7 @@ service cloud.firestore {
                         || isJoiningByInvitation()
                         || isLeavingCollaboration()
                         || isUsingAiSuggestion()
+                        || isRunningSecretSanta()
                         || isShowingCachedSuggestion());
       allow delete: if isAdmin() || ownsEvent(resource.data);
 
@@ -596,6 +597,14 @@ service cloud.firestore {
       // Organiza AI: an organizer spends one of the event's 3 suggestions. Only in the commit
       // that also counts the person's hour (ai_usage, `lastAt` = now) and saves the answer in
       // ai_cache: the AI relay (ai-worker/) makes it with the organizer's own token.
+      // A collaborator runs the amigo oculto like the owner (draw, cancel, reopen, sign-ups):
+      // only its own field changes, checked by isValidEvent like any other change.
+      function isRunningSecretSanta() {
+        return managesEvent(resource.data)
+            && resource.data.get('status', 'active') != 'cancelled'
+            && changedKeys().hasOnly(['secretSanta', 'updatedAt']);
+      }
+
       function isUsingAiSuggestion() {
         let used = request.resource.data.get('aiSuggestionsUsed', 0);
         return isAccountHolder()
@@ -906,9 +915,8 @@ service cloud.firestore {
       }
 
       // The latest amigo oculto draw holds every secret link. Everyone who organizes (the owner
-      // and the collaborators) sees the links and sends them; only the owner draws, draws again
-      // or makes a new link, which change the event. `sent` (when each link went out by
-      // WhatsApp, by token) is written by whoever sent it.
+      // and the collaborators) runs the amigo oculto alike: draws, draws again, makes a new link,
+      // sends the links. `sent` (when each link went out by WhatsApp, by token) holds only that.
       match /secretSanta/{docId} {
         // Drawing (the first time or again) waits for the draw day chosen for the event, from
         // midnight in Brasília (03:00 UTC); a new link for one person changes no drawnAt.
@@ -924,16 +932,11 @@ service cloud.firestore {
               || request.resource.data.get('drawnAt', null) != resource.data.get('drawnAt', null);
         }
 
-        allow read: if managesEvent(eventData(eventId));
-        allow delete: if ownsEvent(eventData(eventId));
-        allow create, update: if (ownsEvent(eventData(eventId))
-                                  && isEventOpen()
-                                  && (!drawsNow() || isDrawDayReached()))
-                              || (docId == 'sent'
-                                  && managesEvent(eventData(eventId))
-                                  && isEventOpen()
-                                  && request.resource.data.keys().hasOnly(['byToken'])
-                                  && request.resource.data.byToken is map);
+        allow read, delete: if managesEvent(eventData(eventId));
+        allow create, update: if managesEvent(eventData(eventId))
+                              && isEventOpen()
+                              && (docId != 'sent' || request.resource.data.keys().hasOnly(['byToken']))
+                              && (!drawsNow() || isDrawDayReached());
       }
 
       // Who each collaborator is (their e-mail), for the organizers' "Colaboradores" list: written

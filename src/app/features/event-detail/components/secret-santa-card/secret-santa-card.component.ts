@@ -72,8 +72,6 @@ export function linkStatus(openedAt: string | null): string {
 })
 export class SecretSantaCardComponent {
   public readonly participants = input<readonly SecretSantaParticipant[]>([]);
-  /** Only the owner draws and sends the links. */
-  public readonly isOwner = input(false);
   /** The event is cancelled: the card only shows where things stand, with no action. */
   public readonly locked = input(false);
   /** The organizer's description: gift value, rules, when gifts are swapped. */

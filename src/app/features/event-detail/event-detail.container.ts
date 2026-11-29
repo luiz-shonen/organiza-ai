@@ -1229,7 +1229,7 @@ export class EventDetailContainer implements OnInit {
 
   protected async onDrawSecretSanta(): Promise<void> {
     const event = this.event();
-    if (!event || !this.isOwner() || this.secretSantaDrawing() || this.lockedNotice()) return;
+    if (!event || !this.canEdit() || this.secretSantaDrawing() || this.lockedNotice()) return;
     // The draw waits for the day chosen for it (the button says so; the rules hold it too).
     const opens = secretSantaDrawDeadline(event.secretSanta?.drawDate);
     if (opens && Date.now() < opens.getTime()) return;
@@ -1308,7 +1308,7 @@ export class EventDetailContainer implements OnInit {
     const draw = this.secretSantaDraw();
     const uid = this.memberUid();
     const saved = draw?.links.find((l) => l.participantId === link.participantId);
-    if (!event || !draw || !uid || !saved || saved.uid || !this.isOwner()) {
+    if (!event || !draw || !uid || !saved || saved.uid || !this.canEdit()) {
       void this.router.navigateByUrl(new URL(link.url).pathname);
       return;
     }
@@ -1331,7 +1331,7 @@ export class EventDetailContainer implements OnInit {
   /** "Cancelar amigo oculto": asks first; the people and their ideas stay saved. */
   protected async onCancelSecretSanta(): Promise<void> {
     const event = this.event();
-    if (!event || !this.isOwner() || this.secretSantaDrawing()) return;
+    if (!event || !this.canEdit() || this.secretSantaDrawing()) return;
     const confirmed = await firstValueFrom(
       this.dialogs.confirm({
         title: 'Cancelar o amigo oculto?',
@@ -1372,7 +1372,7 @@ export class EventDetailContainer implements OnInit {
    */
   protected async onReopenSecretSanta(): Promise<void> {
     const event = this.event();
-    if (!event || !this.isOwner() || this.secretSantaDrawing()) return;
+    if (!event || !this.canEdit() || this.secretSantaDrawing()) return;
     this.secretSantaDrawing.set(true);
     try {
       await this.secretSantaService.reopen(event, Object.values(this.secretSantaAccounts()));
@@ -1398,7 +1398,7 @@ export class EventDetailContainer implements OnInit {
   protected async onResendSecretSanta(link: SecretSantaShareLink): Promise<void> {
     const event = this.event();
     const draw = this.secretSantaDraw();
-    if (!event || !draw || !this.isOwner() || this.secretSantaResendingId() || this.lockedNotice())
+    if (!event || !draw || !this.canEdit() || this.secretSantaResendingId() || this.lockedNotice())
       return;
     const confirmed = await firstValueFrom(
       this.dialogs.confirm({
@@ -1479,7 +1479,7 @@ export class EventDetailContainer implements OnInit {
 
   protected async onSecretSantaSelfJoin(open: boolean): Promise<void> {
     const event = this.event();
-    if (!event?.secretSanta || !this.isOwner() || this.lockedNotice()) return;
+    if (!event?.secretSanta || !this.canEdit() || this.lockedNotice()) return;
     try {
       await this.secretSantaService.setSelfJoin(event.id, event.secretSanta, open);
       this.feedback.success(

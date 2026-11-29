@@ -147,7 +147,7 @@ A person typed by hand may later join from the invite. Pairs are always an entry
 - `drawSecretSanta` shuffles with Web Crypto into one cycle. One batch writes each pair to
   `secretSantaReveals/{token}` (random UUID) and the list of links to
   `events/{id}/secretSanta/draw`, read by whoever organizes (owner and collaborators, who send the
-  links too), written by the owner only. **Only ids**: a link holds the participant's id, the
+  links too), and written by them alike. **Only ids**: a link holds the participant's id, the
   token, the receiver's id and the account `uid` when there is one; a reveal holds `giverId` and
   `receiverId`. Names, ideas, phones and the event's title are read when shown
   (`describeReveal`, the card's links); draws made before keep the names they wrote.
@@ -158,8 +158,10 @@ A person typed by hand may later join from the invite. Pairs are always an entry
   then one row per person: name (profile name), phone, "Ainda não abriu" / "Abriu em…",
   "Avisado(a) no app", **Novo link**, **Copiar**, **Enviar no WhatsApp**. The owner's own row has
   only **Abrir link** (opens it in the app) and **Novo link**: nothing to send to themself.
-  What changes the event stays the owner's: **Novo link**, **Sortear de novo**, **Cancelar amigo
-  oculto**; a collaborator's tips say "peça a quem criou o evento" instead.
+- **Whoever organizes runs it alike**: a collaborator draws, draws again, cancels, reopens, opens
+  or closes the sign-ups, makes a new link and sends the links, exactly as the owner (one card,
+  no owner-only branch). The rules let them change only the event's `secretSanta` (and
+  `updatedAt`), never its other fields; the links' kept results stay unreadable to every organizer.
 - **Enviar no WhatsApp** leaves a mark: beside "Ainda não abriu", WhatsApp's icon and "Enviado"
   (the tooltip says when). Kept in `events/{id}/secretSanta/sent` (`byToken`, written by whoever
   organizes, only that field), by token: a new draw or a new link drops the mark on its own; cancelling deletes

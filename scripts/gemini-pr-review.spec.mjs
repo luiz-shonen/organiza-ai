@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildSystemPrompt,
   buildUserPrompt,
   REVIEW_COMMENT_MARKER,
   NOTICE_COMMENT_MARKER,
@@ -85,17 +84,6 @@ test('gemini-pr-review: callGemini throws the last error when every round fails'
   const { calls, request } = fakeGemini({});
   await assert.rejects(callGemini(['a', 'b'], request, noWait), /503 b/);
   assert.deepEqual(calls, ['a', 'b', 'a', 'b', 'a', 'b']);
-});
-
-test('gemini-pr-review: buildSystemPrompt includes architectural rules and priority taxonomy', () => {
-  const prompt = buildSystemPrompt();
-  assert.ok(prompt.includes(REVIEW_COMMENT_MARKER));
-  assert.ok(prompt.includes('P1 (Crítico / Bloqueante)'));
-  assert.ok(prompt.includes('P2 (Importante / Débito Técnico)'));
-  assert.ok(prompt.includes('P3 (Sugestão / Menor / Nitpick)'));
-  assert.ok(prompt.includes(ISSUE_PROPOSAL_MARKER));
-  assert.ok(!/TLC|Spec-Driven|EARS/.test(prompt));
-  assert.ok(!prompt.includes('Conformidade com a Spec:'));
 });
 
 test('gemini-pr-review: buildUserPrompt embeds the PR goal and the diff', () => {

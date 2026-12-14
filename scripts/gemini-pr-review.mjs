@@ -3,7 +3,9 @@
 /**
  * Organiza AI — Gemini PR Code Reviewer
  *
- * Automates pull request code reviews using Google Gemini.
+ * Automates pull request code reviews using Google Gemini, adversarially: three attackers try
+ * to prove the PR wrong, a judge keeps only the claims the diff confirms, and the comment asks
+ * the author to decide each one (see scripts/adversarial-review.mjs).
  * Evaluates compliance with AGENTS.md, DESIGN.md and docs/knowledge/.
  *
  * Rules:
@@ -17,6 +19,18 @@
 import { execSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {
+  ATTACKERS,
+  ATTACK_SCHEMA,
+  JUDGE_SCHEMA,
+  buildAttackerPrompt,
+  buildContextPrompt,
+  buildJudgeInput,
+  buildJudgePrompt,
+  collectClaims,
+  mergeVerdicts,
+  renderReview,
+} from './adversarial-review.mjs';
 
 // ==========================================
 // CONSTANTS & CONFIGURATION
@@ -71,6 +85,11 @@ export const REQUEST_TIMEOUT_MS = 240_000;
 export const GENERATION_CONFIG = {
   thinkingConfig: { thinkingLevel: 'high' },
 };
+
+/** Same sampling, plus a JSON answer that must follow `schema`. */
+export function jsonGenerationConfig(schema) {
+  return { ...GENERATION_CONFIG, responseMimeType: 'application/json', responseSchema: schema };
+}
 
 export const NOTICE_COMMENT_BODY = `${NOTICE_COMMENT_MARKER}
 > ℹ️ **Este PR já possui uma revisão inicial do Gemini.**
@@ -246,65 +265,55 @@ function getGitDiff() {
 // PROMPT BUILDERS
 // ==========================================
 
-export function buildSystemPrompt() {
-  return `
-Você é o Senior Angular Architect e Tech Lead do projeto Organiza AI (Angular 22+, Firebase Modular SDK, SCSS BEM, Glassmorphism).
-Sua missão é realizar um Code Review minucioso e rigoroso do Pull Request, avaliando tanto a integridade técnica/arquitetural quanto o alinhamento com as regras de negócio.
+/** The project's rules every reviewer and the judge read. */
+export const PROJECT_RULES = `${ARCHITECTURAL_GUIDELINES}
+${DOMAIN_RULES}`;
 
-${ARCHITECTURAL_GUIDELINES}
+export const REVIEW_TITLE = '🤖 Organiza AI — Code Review adversarial (Gemini)';
 
-${DOMAIN_RULES}
-
-${TAXONOMY_GUIDELINES}
-
-${OUT_OF_SCOPE_ISSUE_GUIDELINES}
-
-FORMATO MANDATÓRIO DA SUA RESPOSTA (em Português pt-BR):
-${REVIEW_COMMENT_MARKER}
-### 🤖 Organiza AI — Code Review pelo Gemini
-
-#### 🎯 Veredito
-[Escolha exatamente um: 🟢 **Aprovado** | 🟡 **Aprovado com Sugestões** | 🔴 **Atenção Requerida (Mudanças Necessárias)**]
-
-#### 📋 Checklist Arquitetural
-- [ ] / [x] **Standalone & OnPush**: Componentes standalone com ChangeDetectionStrategy.OnPush
-- [ ] / [x] **Signals & Control Flow**: Signals e modern control flow (@if, @for)
-- [ ] / [x] **Design System Primitives**: Apenas componentes Org* de @shared/ui (zero raw Material tags)
-- [ ] / [x] **CSS Tokens & BEM**: Uso de tokens var(--org-*), sem hex cru e sem !important
-- [ ] / [x] **Acessibilidade (WCAG 2.1 AA)**: Touch targets >= 48px, ARIA e semântica
-- [ ] / [x] **TypeScript Strict**: Tipagem estrita com zero "any"
-
-#### 🔍 Resumo das Alterações
-[Resumo conciso do que foi implementado/alterado no PR e seu impacto no sistema]
-
-#### 💡 Análise Detalhada e Feedback
-[Agrupe os apontamentos por prioridade se houver achados:
-- Se houver problemas críticos: 🔴 **[P1]** [Título do problema]: [Arquivo:Linha], explicação do risco e código corrigido sugerido.
-- Se houver débitos técnicos: 🟡 **[P2]** [Título]: [Arquivo:Linha], explicação e recomendação.
-- Se houver sugestões menores: 🔵 **[P3]** [Título]: sugestão.
-Se não houver problemas em uma dada prioridade, não liste aquela categoria.
-Destaque também pontos fortes e boas práticas adotadas.]
-
-[Se aplicável, adicione a seção: ${ISSUE_PROPOSAL_MARKER}]
-`;
+/** The shared context (goal + diff); kept under this name for the local dry run. */
+export function buildUserPrompt(diff, pr = { title: '', body: '' }) {
+  return buildContextPrompt(diff, pr);
 }
 
-/** The PR description states the goal and acceptance check (docs/knowledge/decisions/workflow.md). */
-export function buildUserPrompt(diff, pr = { title: '', body: '' }) {
-  return `
-Título do Pull Request: ${pr.title || '(sem título)'}
+/**
+ * Runs the three attackers in parallel and the judge on whatever came back. One attacker is
+ * enough to go on; with none, the review fails (and the job shows red).
+ * `ask(systemPrompt, userPrompt, schema)` resolves to the parsed JSON answer.
+ */
+export async function runAdversarialReview(diff, pr, ask) {
+  const context = buildContextPrompt(diff, pr);
+  const results = await Promise.allSettled(
+    ATTACKERS.map((attacker) =>
+      ask(buildAttackerPrompt(attacker, PROJECT_RULES), context, ATTACK_SCHEMA),
+    ),
+  );
+  const { claims, failed } = collectClaims(results);
+  if (failed.length === ATTACKERS.length) {
+    const reasons = results.map((r) => r.reason?.message).filter(Boolean);
+    throw new Error(`Nenhum revisor adversário respondeu: ${reasons.join(' | ')}`);
+  }
 
-Descrição do Pull Request (objetivo e critério de aceite):
-${pr.body?.trim() || '(sem descrição)'}
+  let judged = { summary: '', verdicts: [], issue: null };
+  if (claims.length > 0) {
+    judged = await ask(
+      buildJudgePrompt(PROJECT_RULES, TAXONOMY_GUIDELINES, OUT_OF_SCOPE_ISSUE_GUIDELINES),
+      buildJudgeInput(context, claims),
+      JUDGE_SCHEMA,
+    );
+  }
 
-Aqui está o git diff do Pull Request para análise:
-
-\`\`\`diff
-${diff}
-\`\`\`
-
-Por favor, realize o code review completo e rigoroso, aplicando a taxonomia P1/P2/P3 e propondo issues fora do escopo no formato definido quando oportuno.
-`;
+  return renderReview({
+    title: REVIEW_TITLE,
+    marker: REVIEW_COMMENT_MARKER,
+    summary:
+      judged.summary ||
+      'Os revisores adversários não encontraram nenhuma falha com evidência no diff.',
+    findings: mergeVerdicts(claims, judged.verdicts),
+    failed,
+    issue: judged.issue,
+    issueMarker: ISSUE_PROPOSAL_MARKER,
+  });
 }
 
 // ==========================================
@@ -342,7 +351,7 @@ export async function callGemini(models, request, { delays = ROUND_DELAYS_MS, wa
 }
 
 /** One generateContent call; a failure says whether trying the same model again may help. */
-async function requestGemini(model, systemInstruction, userPrompt) {
+async function requestGemini(model, systemInstruction, userPrompt, schema) {
   try {
     console.log(`🤖 Tentando modelo ${model}...`);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
@@ -360,7 +369,7 @@ async function requestGemini(model, systemInstruction, userPrompt) {
             parts: [{ text: userPrompt }],
           },
         ],
-        generationConfig: GENERATION_CONFIG,
+        generationConfig: jsonGenerationConfig(schema),
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -377,13 +386,18 @@ async function requestGemini(model, systemInstruction, userPrompt) {
     }
 
     const data = await response.json();
-    const reviewMarkdown = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (reviewMarkdown) {
-      console.log(`✨ Review gerado com sucesso pelo modelo ${model}!`);
-      return { review: reviewMarkdown };
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) {
+      return { error: new Error(`Modelo ${model} não retornou texto.`), retryable: false };
     }
-    return { error: new Error(`Modelo ${model} não retornou texto.`), retryable: false };
+    try {
+      const parsed = JSON.parse(text);
+      console.log(`✨ Resposta recebida do modelo ${model}.`);
+      return { review: parsed };
+    } catch {
+      // A broken JSON is the model's fault, not the request's: the next model may do better.
+      return { error: new Error(`Modelo ${model} devolveu JSON inválido.`), retryable: false };
+    }
   } catch (err) {
     if (err?.name === 'TimeoutError') {
       const seconds = REQUEST_TIMEOUT_MS / 1000;
@@ -575,11 +589,14 @@ async function main() {
       }
     }
 
-    // Call Gemini API to generate the code review
-    const systemPrompt = buildSystemPrompt();
-    const userPrompt = buildUserPrompt(diff, { title: prTitle, body: prBody });
-    let reviewMarkdown = await callGemini(CANDIDATE_MODELS, (model) =>
-      requestGemini(model, systemPrompt, userPrompt),
+    // Three attackers, one judge (scripts/adversarial-review.mjs).
+    let reviewMarkdown = await runAdversarialReview(
+      diff,
+      { title: prTitle, body: prBody },
+      (systemPrompt, userPrompt, schema) =>
+        callGemini(CANDIDATE_MODELS, (model) =>
+          requestGemini(model, systemPrompt, userPrompt, schema),
+        ),
     );
 
     // Open the out-of-scope issue proposed by Gemini, if any
